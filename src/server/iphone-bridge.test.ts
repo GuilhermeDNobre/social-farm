@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { it, expect, vi } from 'vitest'
+import { fakeCommand } from '@/test/fake-command'
 
 interface TikTokProfileBridge {
   file: (name: string) => string
@@ -19,16 +20,16 @@ const profileBridge = (handle: string, minutes: number): TikTokProfileBridge => 
     ok: true, apps: [{ name: 'TikTok' }], elements: labels.map((label) => ({ role: label.startsWith('@') ? 'text' : 'button', label })),
   })
   writeFileSync(file('profile'), screen('Mudar de conta', '@' + handle))
-  writeFileSync(file('iph'), `#!/bin/sh
+  fakeCommand(dir, 'iph', `#!/bin/sh
 echo "$@" >> calls
 case "$1:$2" in
   read:*) cat screen; exit ;;
   launch:*) case "$3" in --restart) echo '{"ok":false,"error":{"message":"CoreDevice"}}'; exit 1 ;; esac ;;
   'tap:role=button label="Agora não"') cp profile screen ;;
 esac
-echo '{"ok":true}'`, { mode: 0o700 })
+echo '{"ok":true}'`)
   const child = spawn(process.execPath, ['scripts/iphone-session.mjs', dir, handle, String(minutes)], {
-    env: { ...process.env, PATH: dir + ':' + process.env.PATH },
+    env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH },
   })
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const call = async (name: string, alvo?: string): Promise<unknown> => {
@@ -43,7 +44,7 @@ echo '{"ok":true}'`, { mode: 0o700 })
     close: () => {
       child.stdin.end()
       child.kill()
-      rmSync(dir, { recursive: true, force: true })
+      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     },
   }
 }
@@ -99,17 +100,14 @@ it('reconhece o perfil da Clara sem o botão Mudar de conta, mas não o feed, a 
 it('confere perfil, reprodução, autor, aprovação e alerta no processo real da ponte', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ugc-bridge-'))
   const file = (name: string): string => path.join(dir, name)
-  writeFileSync(
-    file('iph'),
+  fakeCommand(dir, 'iph',
     `#!/usr/bin/env node
 const fs=require('node:fs')
 const args=process.argv.slice(2)
 fs.appendFileSync('calls',JSON.stringify(args)+'\\n')
-console.log(JSON.stringify({ok:true,apps:[{name:'TikTok'}],elements:JSON.parse(fs.readFileSync('screen','utf8'))}))`,
-    { mode: 0o700 },
-  )
+console.log(JSON.stringify({ok:true,apps:[{name:'TikTok'}],elements:JSON.parse(fs.readFileSync('screen','utf8'))}))`)
   const child = spawn(process.execPath, ['scripts/iphone-session.mjs', dir, 'nina', '12'], {
-    env: { ...process.env, PATH: dir + ':' + process.env.PATH },
+    env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH },
   })
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   let id = 0
@@ -157,25 +155,22 @@ console.log(JSON.stringify({ok:true,apps:[{name:'TikTok'}],elements:JSON.parse(f
   } finally {
     child.stdin.end()
     child.kill()
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   }
 }, 10000)
 
 it('retoma o relógio só depois de conferir o perfil e não repete a curtida pedida', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ugc-bridge-'))
   const file = (name: string): string => path.join(dir, name)
-  writeFileSync(
-    file('iph'),
+  fakeCommand(dir, 'iph',
     `#!/usr/bin/env node
 const fs=require('node:fs')
-console.log(JSON.stringify({ok:true,apps:[{name:'TikTok'}],elements:JSON.parse(fs.readFileSync('screen','utf8'))}))`,
-    { mode: 0o700 },
-  )
+console.log(JSON.stringify({ok:true,apps:[{name:'TikTok'}],elements:JSON.parse(fs.readFileSync('screen','utf8'))}))`)
   writeFileSync(file('progress.json'), JSON.stringify({
     started: 0, elapsed: 60, platform: 'tiktok', handle: 'nina', likes: [], comments: [], searches: ['mala'], videos: [{ author: '@bia', seconds: 60 }],
     events: [{ at: 1, message: 'Solicitando curtida em @bia' }], warning: '',
   }))
-  const child = spawn(process.execPath, ['scripts/iphone-session.mjs', dir, 'nina', '2'], { env: { ...process.env, PATH: dir + ':' + process.env.PATH } })
+  const child = spawn(process.execPath, ['scripts/iphone-session.mjs', dir, 'nina', '2'], { env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH } })
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const call = async (name: string, args: object = {}): Promise<{ isError?: boolean; content: { text: string }[] }> => {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\n')
@@ -198,7 +193,7 @@ console.log(JSON.stringify({ok:true,apps:[{name:'TikTok'}],elements:JSON.parse(f
   } finally {
     child.stdin.end()
     child.kill()
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   }
 }, 10000)
 

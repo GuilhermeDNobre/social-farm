@@ -1,0 +1,50 @@
+name: Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Instalar o iph e conferir a versão
+        run: |
+          node scripts/instalar-iph.mjs
+          & "$HOME\.local\bin\iph.exe" --version
+      - name: Abrir o painel com pnpm dev
+        shell: pwsh
+        run: |
+          $painel = Start-Process cmd -ArgumentList '/c pnpm dev > painel.log 2>&1' -PassThru
+          $ok = $false
+          foreach ($i in 1..90) {
+            try {
+              if ((Invoke-WebRequest http://127.0.0.1:4477/ -TimeoutSec 5).StatusCode -eq 200) { $ok = $true; break }
+            } catch { Start-Sleep 1 }
+          }
+          Get-Content painel.log
+          if (-not $ok) { throw 'O painel não abriu.' }
+          .\bin\yt-dlp\yt-dlp.exe --version
+          if ($LASTEXITCODE) { throw 'O yt-dlp não abriu.' }
+          $body = '{"handle":"ninguem","startedAt":"2026-12-28T13:00","minutes":5}'
+          $api = Invoke-WebRequest http://127.0.0.1:4477/api/aquecimentos -Method Post -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
+          "API: $($api.StatusCode) $($api.Content)"
+          if ($api.StatusCode -ge 500) { throw 'O servidor do painel falhou.' }
+          taskkill /PID $painel.Id /T /F

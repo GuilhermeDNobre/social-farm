@@ -175,7 +175,7 @@ export const fetchVideos = async (secUid: string, limit: number): Promise<Result
         '--playlist-end', String(limit),
         `tiktokuser:${secUid}`,
       ],
-      { maxBuffer: 256 * 1024 * 1024, timeout: 120_000 },
+      { maxBuffer: 256 * 1024 * 1024, timeout: 120_000, windowsHide: true },
     )
     return parsePlaylist(stdout)
   } catch (error) {

@@ -1,18 +1,24 @@
-// Confere o que o painel precisa neste Mac e ajuda a instalar o que falta.
+// Confere o que o painel precisa neste computador e ajuda a instalar o que falta.
 // No terminal, pergunta antes de cada passo. Sem terminal (um agente, por exemplo), só mostra o que fazer.
 import './alias.mjs'
 import { spawnSync } from 'node:child_process'
+import { connect } from 'node:net'
 import { createInterface } from 'node:readline/promises'
 
-const { env, latestBatch } = await import('../src/server/iphone-runner.ts')
+const { command: resolve, env, isWindows } = await import('../src/server/system.ts')
+const { latestBatch } = await import('../src/server/iphone-runner.ts')
 
 const CODEX_INSTALL = 'npm install -g @openai/codex'
-const IPH_INSTALL = 'curl -fsSL https://raw.githubusercontent.com/HyunSeob/iphone-cli/main/install.sh | sh'
+const IPH_INSTALL = isWindows
+  ? 'node scripts/instalar-iph.mjs'
+  : 'curl -fsSL https://raw.githubusercontent.com/HyunSeob/iphone-cli/main/install.sh | sh'
+const APPLE_INSTALL = 'winget install --exact --id Apple.AppleMobileDeviceSupport'
 const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 
 // O mesmo PATH da fila: se funciona aqui, funciona no painel.
 const read = (command, args) => {
-  const { status, stdout } = spawnSync(command, args, { env: env(), encoding: 'utf8', timeout: 20_000 })
+  const [file, ...prefix] = resolve(command)
+  const { status, stdout } = spawnSync(file, [...prefix, ...args], { env: env(), encoding: 'utf8', timeout: 20_000, windowsHide: true })
   return { ok: status === 0, stdout: stdout ?? '' }
 }
 
@@ -31,14 +37,15 @@ const confirm = async (question) => {
 
 /** Se faltar, oferece o comando e confere de novo. */
 const ensure = async ({ check, ready, problem, command, question }) => {
-  if (check()) {
+  if (await check()) {
     ok(ready)
     return true
   }
   missing(problem, command)
   if (!interactive || !(await confirm(question))) return false
-  spawnSync('/bin/sh', ['-c', command], { env: env(), stdio: 'inherit' })
-  if (check()) {
+  // O sh no Mac e o cmd.exe no Windows.
+  spawnSync(command, { shell: true, env: env(), stdio: 'inherit' })
+  if (await check()) {
     ok(ready)
     return true
   }
@@ -51,6 +58,16 @@ const phoneReady = () => {
   if (!stdout.trim().startsWith('{')) return false
   return (JSON.parse(stdout).devices ?? []).some((device) => device.ready)
 }
+
+/** O serviço da Apple que conversa com o iPhone por cabo atende nesta porta do Windows. */
+const appleServiceReady = () => new Promise((done) => {
+  const socket = connect({ host: '127.0.0.1', port: 27015, timeout: 3000 })
+  const finish = (ready) => {
+    socket.destroy()
+    done(ready)
+  }
+  socket.once('connect', () => finish(true)).once('error', () => finish(false)).once('timeout', () => finish(false))
+})
 
 const steps = [
   {
@@ -74,6 +91,13 @@ const steps = [
     command: IPH_INSTALL,
     question: 'Baixar e instalar agora?',
   },
+  ...(isWindows ? [{
+    check: appleServiceReady,
+    ready: 'Serviço de dispositivos da Apple ativo',
+    problem: 'O serviço de dispositivos da Apple não respondeu. Se você já usa o app Dispositivos Apple, basta abri-lo.',
+    command: APPLE_INSTALL,
+    question: 'Instalar o serviço agora?',
+  }] : []),
   {
     check: phoneReady,
     ready: 'iPhone pronto',
@@ -84,8 +108,8 @@ const steps = [
 ]
 
 const main = async () => {
-  if (process.platform !== 'darwin') {
-    console.log('✗ O painel só funciona no macOS.')
+  if (process.platform !== 'darwin' && !isWindows) {
+    console.log('✗ As sessões no iPhone só funcionam no macOS e no Windows.')
     return false
   }
   // O preparo do iPhone envia gestos e atrapalharia uma sessão em andamento.

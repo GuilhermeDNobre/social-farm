@@ -1,14 +1,13 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
-import { promisify } from 'node:util'
 import { z } from 'zod'
 import { getDb, inTransaction } from '@/server/db'
 import { appendLog, jobFolder } from '@/server/iphone-files'
+import { command, commandLine, env, isAlive, killTree, runTool } from '@/server/system'
 import { startOfDay } from '@/lib/dates'
 import { formatMinutes, pluralize } from '@/lib/format'
 import { codexLogEntry } from '@/lib/codex-log'
@@ -19,18 +18,6 @@ import { phoneSessionSchema } from '@/schemas/iphone'
 import { warmupEntrySchema } from '@/schemas/warmup'
 import { phoneOfflineDelays, phoneRetryDelays, type PhoneAccount, type PhoneBatch, type PhoneJob, type PhoneProgress } from '@/lib/iphone'
 
-export const env = (): NodeJS.ProcessEnv => ({
-  ...process.env,
-  PATH: [
-    process.env.PATH,
-    // O npm instala o Codex ao lado do Node, seja qual for o gerenciador de versões.
-    path.dirname(process.execPath),
-    path.join(homedir(), '.local/bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-  ].join(':'),
-})
-const run = promisify(execFile)
 const folder = (job: PhoneJob): string => jobFolder(job.id)
 const message = (error: unknown): string => (error instanceof Error ? error.message : 'Falha na execução.')
 const db = (): ReturnType<typeof getDb> => {
@@ -83,14 +70,14 @@ export const phoneAccount = ({ account, persona, sessions, assessment }: WarmupO
 
 export const checkCli = async (): Promise<void> => {
   try {
-    await run('codex', ['login', 'status'], { env: env(), timeout: 8000 })
+    await runTool('codex', ['login', 'status'], { timeout: 8000 })
   } catch {
-    throw Error('O Codex não está pronto neste Mac. Rode pnpm configurar na pasta do projeto.')
+    throw Error('O Codex não está pronto neste computador. Rode pnpm configurar na pasta do projeto.')
   }
   try {
-    await run('iph', ['--version'], { env: env(), timeout: 5000 })
+    await runTool('iph', ['--version'], { timeout: 5000 })
   } catch {
-    throw Error('O iPhone CLI (iph) não está instalado neste Mac. Rode pnpm configurar na pasta do projeto.')
+    throw Error('O iPhone CLI (iph) não está instalado neste computador. Rode pnpm configurar na pasta do projeto.')
   }
 }
 
@@ -116,27 +103,17 @@ const LONG_SILENCE_MS = 10 * 60_000
 /** Passado este tempo, continuar de onde parou não faria sentido: a conta recomeça do zero. */
 const RESUME_WINDOW_MS = 2 * 3600_000
 
-const isAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    // EPERM: o processo existe, mas é de outro usuário.
-    return error instanceof Error && 'code' in error && error.code === 'EPERM'
-  }
-}
-
 /** Encerra um processo desta conta, se ele ainda existir, e espera ele sair. */
 const killRecorded = async (job: PhoneJob, name: 'codex.pid' | 'ponte.pid'): Promise<void> => {
   const file = path.join(folder(job), name)
   if (!existsSync(file)) return
   const pid = Number(readFileSync(file, 'utf8'))
   try {
-    const { stdout } = await run('ps', ['-ww', '-o', 'command=', '-p', String(pid)])
     // A pasta da conta aparece nos argumentos: garante que é o processo desta sessão.
-    if (stdout.includes(job.id)) {
+    if ((await commandLine(pid)).includes(job.id)) {
       // Só o Codex é aberto por nós como líder de grupo.
-      process.kill(name === 'codex.pid' ? -pid : pid, 'SIGKILL')
+      if (name === 'codex.pid') killTree(pid)
+      else process.kill(pid, 'SIGKILL')
       for (let i = 0; i < 40 && isAlive(pid); i++) await wait(50)
       if (isAlive(pid)) throw Error('O processo da sessão anterior não encerrou. Tente de novo.')
     }
@@ -321,7 +298,7 @@ const connectionFailure = /stream disconnected|connection (?:reset|closed|refuse
 const checkPhone = async (): Promise<void> => {
   let output = ''
   try {
-    output = (await run('iph', ['read'], { env: env(), timeout: 30_000, maxBuffer: 4_000_000 })).stdout
+    output = (await runTool('iph', ['read'], { timeout: 30_000, maxBuffer: 4_000_000 })).stdout
   } catch (error) {
     // O iph termina com erro também quando a leitura só demorou, e explica no stdout.
     output = error instanceof Error && 'stdout' in error ? String(error.stdout) : ''
@@ -356,10 +333,12 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
   writeFileSync(path.join(cwd, 'lease'), '')
   const { $schema, ...schema } = z.toJSONSchema(report.required())
   writeFileSync(path.join(cwd, 'schema.json'), JSON.stringify(schema))
+  const [codex, ...prefix] = command('codex')
   const session = new Promise<void>((resolve, reject) => {
     const child = spawn(
-      'codex',
+      codex,
       [
+        ...prefix,
         'exec',
         ...(thread ? ['resume'] : []),
         '--ignore-user-config',
@@ -382,7 +361,8 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
         ...(thread ? [thread] : []),
         '-',
       ],
-      { cwd, env: env(), detached: true, stdio: ['pipe', 'pipe', 'pipe'] },
+      // No Windows, `detached` abriria uma janela. Lá o taskkill encontra os filhos sem precisar de grupo.
+      { cwd, env: env(), detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
     )
     if (child.pid) writeFileSync(path.join(cwd, 'codex.pid'), String(child.pid))
     const deadline = Date.now() + (job.minutes + 6) * 60000
@@ -421,7 +401,7 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
         }
         if (!failure) return
         writeFileSync(path.join(cwd, 'stop'), '')
-        if (child.pid) process.kill(-child.pid, 'SIGKILL')
+        if (child.pid) killTree(child.pid)
       } catch (error) {
         failure = message(error)
         child.kill('SIGKILL')
@@ -611,11 +591,11 @@ export const runBatch = async (id: string): Promise<void> => {
     const last = batch.jobs.findLast((j) => j.progress?.started)
     if (last) {
       try {
-        const { stdout } = await run('iph', ['read'], { env: env(), timeout: 8000, maxBuffer: 4000000 })
+        const { stdout } = await runTool('iph', ['read'], { timeout: 8000, maxBuffer: 4000000 })
         const app = JSON.parse(stdout).apps?.[0]
         const expected = platforms[last.platform]
         if (app?.bundle_id ? app.bundle_id === expected.bundle : app?.name === expected.name)
-          await run('iph', ['button', 'home'], { env: env(), timeout: 8000 })
+          await runTool('iph', ['button', 'home'], { timeout: 8000 })
       } catch (error) {
         console.warn('Não foi possível voltar ao início do iPhone', message(error))
       }
@@ -629,10 +609,12 @@ export const runBatch = async (id: string): Promise<void> => {
 const launch = (batch: PhoneBatch): void => {
   const log = openSync(path.join(folder(batch.jobs[0]!), 'fila.log'), 'a')
   const script = path.resolve(process.cwd(), 'scripts/iphone-worker.mjs')
-  // O shell termina logo e deixa a fila solta; o caffeinate impede o Mac de dormir enquanto ela roda.
-  const child = spawn('/bin/sh', ['-c', 'nohup caffeinate -i "$@" &', 'sh', process.execPath, script, batch.id], {
-    detached: true, env: env(), stdio: ['ignore', log, log],
-  })
+  // No Mac, o shell termina logo e deixa a fila solta; o caffeinate impede o computador de dormir enquanto ela roda.
+  // No Windows basta soltar o processo, e a própria fila mantém o computador acordado.
+  const [file, ...args] = process.platform === 'darwin'
+    ? ['/bin/sh', '-c', 'nohup caffeinate -i "$@" &', 'sh', process.execPath, script, batch.id] as const
+    : [process.execPath, script, batch.id] as const
+  const child = spawn(file, args, { detached: true, windowsHide: true, env: env(), stdio: ['ignore', log, log] })
   child.on('error', (error) => console.error('A fila do iPhone não abriu', error))
   child.unref()
   closeSync(log)

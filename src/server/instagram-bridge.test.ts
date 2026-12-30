@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, it, vi } from 'vitest'
+import { fakeCommand } from '@/test/fake-command'
 import type { PhoneProgress } from '@/lib/iphone'
 
 const button = (label: string): object => ({ role: 'button', label })
@@ -42,7 +43,7 @@ const bridge = (handle = 'nina.mae'): InstagramBridge => {
   write('posted', state([field, { role: 'text', label: suggestion.comentario }]))
   write('query', state([button('Voltar'), { role: 'text_field', value: 'enxoval de bebê' }, { role: 'key', label: 'buscar' }]))
   write('profile', state(profile))
-  writeFileSync(file('iph'), `#!/bin/sh
+  fakeCommand(dir, 'iph', `#!/bin/sh
 echo "$@" >> calls
 case "$1:$2" in
   read:*)
@@ -72,10 +73,10 @@ case "$1:$2" in
     fi
     cp draft screen; echo '{"ok":true,"value":"E as meias?"}'; exit ;;
 esac
-echo '{"ok":true}'`, { mode: 0o700 })
+echo '{"ok":true}'`)
   write('clock.mjs', "import { existsSync } from 'node:fs'; const now = Date.now; Date.now = () => now() + (existsSync('end') ? 60000 : 0)")
   const child = spawn(process.execPath, ['--import', file('clock.mjs'), 'scripts/iphone-session.mjs', dir, handle, '1', 'instagram'], {
-    env: { ...process.env, PATH: dir + ':' + process.env.PATH },
+    env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH },
   })
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   let id = 0
@@ -106,7 +107,7 @@ echo '{"ok":true}'`, { mode: 0o700 })
     close: (): void => {
       child.stdin.end()
       child.kill()
-      rmSync(dir, { recursive: true, force: true })
+      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     },
   }
 }

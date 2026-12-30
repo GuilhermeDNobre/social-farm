@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import type { Sharp } from 'sharp'
 import { ensureDataDirs, mediaDir } from '@/server/paths'
 import { type Result, failure, success } from '@/lib/result'
 
@@ -33,26 +34,55 @@ export const removeMedia = async (names: string[]): Promise<void> => {
 }
 
 /** O sips do macOS também lê HEIC, o formato padrão das fotos do iPhone. */
-export const savePhoto = async (photo: File): Promise<Result<string>> => {
-  ensureDataDirs()
-  const name = `foto-${randomUUID()}.jpg`
+const convertWithSips = async (photo: Buffer, target: string): Promise<void> => {
   const workDir = await mkdtemp(path.join(tmpdir(), 'ugc-foto-'))
   try {
     const source = path.join(workDir, 'original')
-    await writeFile(source, Buffer.from(await photo.arrayBuffer()))
+    await writeFile(source, photo)
     await run('/usr/bin/sips', [
       '--setProperty', 'format', 'jpeg',
       '--setProperty', 'formatOptions', '88',
       '--resampleHeightWidthMax', String(PHOTO_MAX_SIZE),
-      source, '--out', path.join(mediaDir, name),
+      source, '--out', target,
     ])
+  } finally {
+    await rm(workDir, { recursive: true, force: true })
+  }
+}
+
+const HEIC_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1'])
+const isHeic = (photo: Buffer): boolean =>
+  photo.toString('latin1', 4, 8) === 'ftyp' && HEIC_BRANDS.has(photo.toString('latin1', 8, 12))
+
+/** Fora do Mac não há sips. O sharp cobre os formatos comuns e o heic-decode, as fotos do iPhone. */
+const convertWithSharp = async (photo: Buffer, target: string): Promise<void> => {
+  const { default: sharp } = await import('sharp')
+  const open = async (): Promise<Sharp> => {
+    // `autoOrient` aplica a rotação que a câmera só anota no arquivo. O heic-decode já entrega a foto girada.
+    if (!isHeic(photo)) return sharp(photo).autoOrient()
+    const { default: decode } = await import('heic-decode')
+    const { width, height, data } = await decode({ buffer: photo })
+    return sharp(Buffer.from(data), { raw: { width, height, channels: 4 } })
+  }
+  await (await open())
+    .resize(PHOTO_MAX_SIZE, PHOTO_MAX_SIZE, { fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#ffffff' })
+    .jpeg({ quality: 88 })
+    .toFile(target)
+}
+
+const convertPhoto = process.platform === 'darwin' ? convertWithSips : convertWithSharp
+
+export const savePhoto = async (photo: File): Promise<Result<string>> => {
+  ensureDataDirs()
+  const name = `foto-${randomUUID()}.jpg`
+  try {
+    await convertPhoto(Buffer.from(await photo.arrayBuffer()), path.join(mediaDir, name))
     await readMedia(name)
     return success(name)
   } catch (error) {
     console.error(`Falha ao salvar a foto ${photo.name}`, error)
     return failure(`Não consegui abrir "${photo.name}". Use uma imagem JPG, PNG, WebP ou HEIC.`)
-  } finally {
-    await rm(workDir, { recursive: true, force: true })
   }
 }
 

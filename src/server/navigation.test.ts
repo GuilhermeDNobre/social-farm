@@ -33,7 +33,7 @@ describe('getNavigation', () => {
   })
   afterAll(() => {
     getDb().close()
-    rmSync(dir, { recursive: true })
+    rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   })
 
   it('lista toda persona, inclusive sem conta e pausada', () => {

@@ -2,11 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { fakeCommand } from '@/test/fake-command'
 import type { PhoneBatch } from '@/lib/iphone'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-queue-'))
 vi.stubEnv('UGC_DATA_DIR', dir)
-vi.stubEnv('PATH', dir + ':' + process.env.PATH)
+vi.stubEnv('PATH', dir + path.delimiter + process.env.PATH)
 const { startBatch, latestBatch } = await import('@/server/iphone-runner')
 const { getDb } = await import('@/server/db')
 const store = await import('@/server/store')
@@ -27,9 +28,9 @@ const run = async (prompt: string): Promise<PhoneBatch> => {
 const phone = (reply: string): void => writeFileSync(path.join(dir, 'tela.json'), reply)
 
 beforeAll(() => {
-  writeFileSync(path.join(dir, 'iph'), `#!/bin/sh\n[ "$1" = --version ] && exit 0\ncat '${dir}/tela.json'\ngrep -q '"ok":false' '${dir}/tela.json' && exit 1\nexit 0\n`, { mode: 0o700 })
+  fakeCommand(dir, 'iph', `#!/bin/sh\n[ "$1" = --version ] && exit 0\ncat '${dir}/tela.json'\ngrep -q '"ok":false' '${dir}/tela.json' && exit 1\nexit 0\n`)
   // Só a primeira conta tem o problema pedido no prompt.
-  writeFileSync(path.join(dir, 'codex'), String.raw`#!/usr/bin/env node
+  fakeCommand(dir, 'codex', String.raw`#!/usr/bin/env node
 const fs = require('node:fs')
 if (process.argv[2] === 'login') process.exit(0)
 const prompt = fs.readFileSync(0, 'utf8')
@@ -61,13 +62,13 @@ if (!resume && problem === 'ponte presa') {
 if (!resume && problem === 'relatorio') { stopEarly(); fs.writeFileSync('result.json',''); process.exit(0) }
 fs.writeFileSync('progress.json', JSON.stringify({...base,started:at-Number(minutes)*60000,...(!resume && problem === 'sem perfil final' ? {} : {verifiedAt:at})}))
 report({})
-`, { mode: 0o700 })
+`)
 })
 beforeEach(() => phone('{"ok":true,"apps":[]}'))
 afterAll(() => {
   getDb().close()
   vi.unstubAllEnvs()
-  rmSync(dir, { recursive: true })
+  rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
 })
 
 it.each(['informativo', 'relatorio', 'sem perfil final'])('se recupera sozinha de %s e termina as duas contas', async (problem) => {

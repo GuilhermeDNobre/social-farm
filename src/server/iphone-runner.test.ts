@@ -2,19 +2,19 @@ import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { fakeCommand } from '@/test/fake-command'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-phone-'))
 vi.stubEnv('UGC_DATA_DIR', dir)
-vi.stubEnv('PATH', dir + ':' + process.env.PATH)
+vi.stubEnv('PATH', dir + path.delimiter + process.env.PATH)
 const { startBatch, latestBatch, controlBatch, resumeBatch } = await import('@/server/iphone-runner')
 const { getDb } = await import('@/server/db')
 const store = await import('@/server/store')
 const { postPhone } = await import('@/server/routes/iphone')
 const ids: number[] = []
 beforeAll(() => {
-  writeFileSync(path.join(dir, 'iph'), '#!/bin/sh\necho \'{"apps":[]}\'\n', { mode: 0o700 })
-  writeFileSync(
-    path.join(dir, 'codex'),
+  fakeCommand(dir, 'iph', '#!/bin/sh\necho \'{"apps":[]}\'\n')
+  fakeCommand(dir, 'codex',
     `#!/usr/bin/env node
 const fs=require('node:fs')
 if(process.argv[2]==='login') process.exit(0)
@@ -46,16 +46,14 @@ if(prompt.includes('"preferencias":"aviso"')) progress.warning='Atividade suspei
 fs.writeFileSync('progress.json',JSON.stringify(progress))
 if(progress.pending) setInterval(()=>{},500)
 else fs.writeFileSync('result.json',JSON.stringify({handle:prompt.includes('"preferencias":"errada"')?'outra':handle,completed:true,notes:'ok',warning:'',videosWatched:handle==='julia'?0:2,videosPartial:3,confirmedLikes:handle==='julia'?0:1}))
-`,
-    { mode: 0o700 },
-  )
+`)
   for (const handle of ['nina', 'julia', 'sofia', 'clara'])
     ids.push(store.insertAccount(store.insertPersona(handle, ''), handle))
 })
 afterAll(() => {
   getDb().close()
   vi.unstubAllEnvs()
-  rmSync(dir, { recursive: true })
+  rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
 })
 const finished = async (): Promise<void> =>
   vi.waitFor(() => expect(latestBatch()?.active).toBe(false), { timeout: 6000 })

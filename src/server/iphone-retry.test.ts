@@ -2,11 +2,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { fakeCommand } from '@/test/fake-command'
 import type { PhoneBatch } from '@/lib/iphone'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-retry-'))
 vi.stubEnv('UGC_DATA_DIR', dir)
-vi.stubEnv('PATH', dir + ':' + process.env.PATH)
+vi.stubEnv('PATH', dir + path.delimiter + process.env.PATH)
 const { startBatch, latestBatch, resumeBatch, controlBatch } = await import('@/server/iphone-runner')
 const { getDb } = await import('@/server/db')
 const store = await import('@/server/store')
@@ -18,8 +19,8 @@ const waiting = async (): Promise<void> => vi.waitFor(() => expect(latestBatch()
 
 beforeAll(() => {
   // A fila e a ponte são as reais. Só o Codex e as respostas do aparelho são locais.
-  writeFileSync(path.join(dir, 'iph'), '#!/bin/sh\nif [ -f screen ]; then cat screen; else echo \'{"apps":[]}\'; fi\n', { mode: 0o700 })
-  writeFileSync(path.join(dir, 'codex'), String.raw`#!/usr/bin/env node
+  fakeCommand(dir, 'iph', '#!/bin/sh\nif [ -f screen ]; then cat screen; else echo \'{"apps":[]}\'; fi\n')
+  fakeCommand(dir, 'codex', String.raw`#!/usr/bin/env node
 const fs = require('node:fs')
 const {spawnSync} = require('node:child_process')
 if (process.argv[2] === 'login') process.exit(0)
@@ -66,12 +67,12 @@ fs.writeFileSync('result.json',JSON.stringify({
   handle,completed,navigationBlocked:!completed,warning:handle === 'aviso' ? 'Conta restrita' : '',notes:'Relatório do agente',
   videosWatched:completed ? 1 : 0, videosPartial:0, confirmedLikes:read().likes.length
 }))
-`, { mode: 0o700 })
+`)
 })
 afterAll(() => {
   getDb().close()
   vi.unstubAllEnvs()
-  rmSync(dir, { recursive: true })
+  rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
 })
 
 it('retoma automaticamente a conversa da Clara, guarda a falha e segue a fila uma única vez', async () => {

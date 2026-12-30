@@ -1,10 +1,11 @@
 // Ponte MCP privada de uma única execução. O Codex não recebe um terminal.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync, renameSync, existsSync, statSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { platforms } from '../src/lib/platform.ts'
+import { command, replaceFile } from '../src/server/system.ts'
 import { dismissalOptions, isAlert, isContent, isDismissal, requiresConsent, screenKey } from './iphone-navigation.mjs'
 import * as ig from './instagram.mjs'
 import * as tiktok from './tiktok.mjs'
@@ -27,7 +28,7 @@ if (existsSync('progress.json')) {
 const save = (message) => {
   if (message) progress.events.push({ at: Date.now(), message })
   writeFileSync('progress.tmp', JSON.stringify(progress))
-  renameSync('progress.tmp', 'progress.json')
+  replaceFile('progress.tmp', 'progress.json')
 }
 const check = () => {
   if (existsSync('lease') && Date.now() - statSync('lease').mtimeMs > 60000) throw Error('A fila foi encerrada.')
@@ -42,13 +43,14 @@ const fail = (issue) => {
 const readTimeout = () => fail({
   kind: 'read_failed', message: `A tela não respondeu. Use abrir(false) uma vez e leia de novo o ${app} antes de tocar.`,
 })
+const [iphFile, ...iphPrefix] = command('iph')
 const runIph = (...args) => {
   check()
   let result
   try {
     // O iph pode levar 30 s para confirmar o gesto de fechar uma janela do Instagram.
     const timeout = args[0] === 'swipe' ? 40_000 : 30_000
-    result = JSON.parse(execFileSync('iph', args, { encoding: 'utf8', timeout, maxBuffer: 4e6 }))
+    result = JSON.parse(execFileSync(iphFile, [...iphPrefix, ...args], { encoding: 'utf8', timeout, maxBuffer: 4e6, windowsHide: true }))
   } catch (error) {
     if (args[0] === 'read' && error.code === 'ETIMEDOUT') readTimeout()
     if (!error.stdout) throw Error('Falha ao chamar o iph. Confira o cabo e o desbloqueio.')

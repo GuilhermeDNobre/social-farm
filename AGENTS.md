@@ -2,7 +2,7 @@
 
 Painel local, sem deploy e sem login. Veja o README para o funcionamento.
 
-## Configurar em um Mac novo
+## Configurar em um Mac ou Windows novo
 
 1. Confira o Node 24 ou mais novo e rode `pnpm install`.
 2. Rode `pnpm configurar`. Sem terminal interativo, ele só mostra o primeiro item que falta e o comando. Peça a confirmação do usuário antes de instalar algo, rode o comando e repita até aparecer "Tudo pronto".
@@ -12,6 +12,7 @@ Painel local, sem deploy e sem login. Veja o README para o funcionamento.
 
 ## Regras do código
 
+- Roda em macOS e Windows. Abra programas externos com `runTool` ou `command`, de `src/server/system.ts`, e junte pastas com `path`. Não use `/bin/sh`, `/tmp` nem `:` para separar o PATH. As sessões automáticas são só para iPhone.
 - Vite 8, React Router 8 (modo data), Hono, Tailwind 4, shadcn/ui, React Hook Form, Zod, `node:sqlite`. Não migre para Next.js. A documentação do React Router está em `node_modules/react-router/docs/`.
 - Só o Node abre `src/server/`. Na tela, importe de lá apenas com `import type`; valor importado de lá quebra o navegador.
 - Página nova: dados em `src/server/screens.ts`, rota em `src/server/app.ts` e em `src/router.tsx`. Use `Page` para o título da aba.

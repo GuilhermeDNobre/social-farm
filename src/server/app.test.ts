@@ -28,7 +28,7 @@ describe('servidor do painel', () => {
   })
   afterAll(() => {
     getDb().close()
-    rmSync(dir, { recursive: true })
+    rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   })
 
   it('entrega os dados de cada tela', async () => {

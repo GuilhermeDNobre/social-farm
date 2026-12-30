@@ -46,4 +46,16 @@ pnpm test
 pnpm build
 ```
 
-Para testar sem mexer nos seus dados, use outra pasta: `UGC_DATA_DIR=/tmp/ugc-teste pnpm dev`.
+Para testar sem mexer nos seus dados, use outra pasta: `UGC_DATA_DIR=/tmp/ugc-teste pnpm dev`. No PowerShell: `$env:UGC_DATA_DIR="$env:TEMP\ugc-teste"; pnpm dev`.
+
+## macOS e Windows
+
+As diferenças ficam em `src/server/system.ts`: achar o Codex e o `iph`, encerrar processos com os filhos e impedir o computador de dormir. Use `runTool` ou `command` para abrir programas externos, porque o Windows não abre direto os atalhos `.cmd` do npm.
+
+| | macOS | Windows |
+| --- | --- | --- |
+| Fotos | `sips` | `sharp` e `heic-decode` |
+| Extrair downloads | `ditto` | `tar.exe` do sistema |
+| Manter acordado | `caffeinate` | `SetThreadExecutionState` |
+
+Nos testes, crie programas de mentira com `fakeCommand`, de `src/test/fake-command.ts`. No Windows, os testes precisam do `sh` que vem com o Git.

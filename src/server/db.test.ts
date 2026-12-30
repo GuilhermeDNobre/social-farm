@@ -40,6 +40,6 @@ it('migra o @ único para um @ por rede sem apagar o histórico por cascata', as
   } finally {
     db.close()
     vi.unstubAllEnvs()
-    rmSync(dir, { recursive: true })
+    rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   }
 })

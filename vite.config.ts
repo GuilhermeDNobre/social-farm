@@ -3,10 +3,13 @@ import { pathToFileURL } from 'node:url'
 import { getRequestListener } from '@hono/node-server'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { type Connect, type Plugin, isRunnableDevEnvironment } from 'vite'
+import { type Connect, type Plugin, isRunnableDevEnvironment, normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 const fromRoot = (...parts: string[]): string => path.resolve(import.meta.dirname, ...parts)
+
+/** Tudo dentro de uma pasta. Nos padrões, a barra invertida do Windows teria outro sentido. */
+const glob = (folder: string): string => normalizePath(fromRoot(folder, '**'))
 
 interface ServerModule {
   app: { fetch: (request: Request) => Response | Promise<Response> }
@@ -52,8 +55,8 @@ export default defineConfig({
   server: {
     ...address,
     // O banco e as imagens mudam o tempo todo e não fazem parte do código.
-    watch: { ignored: ['data', 'bin', 'outputs', 'dist'].map((folder) => fromRoot(folder, '**')) },
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', fromRoot('data', '**')] },
+    watch: { ignored: ['data', 'bin', 'outputs', 'dist'].map((folder) => glob(folder)) },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', glob('data')] },
   },
   preview: address,
   build: { outDir: 'dist/client', chunkSizeWarningLimit: 1500 },

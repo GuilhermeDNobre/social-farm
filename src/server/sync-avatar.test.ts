@@ -36,7 +36,7 @@ describe('foto de perfil na atualização', () => {
   afterEach(() => vi.unstubAllGlobals())
   afterAll(() => {
     getDb().close()
-    rmSync(dir, { recursive: true })
+    rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   })
 
   it('ignora o Instagram até quando o ID chega em uma atualização manual', async () => {

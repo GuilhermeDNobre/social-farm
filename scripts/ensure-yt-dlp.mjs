@@ -1,43 +1,24 @@
 // Baixa o yt-dlp oficial para bin/ e o renova a cada 14 dias.
 // O TikTok muda com frequência e uma versão antiga para de ler os vídeos.
-import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, statSync, utimesSync } from 'node:fs'
 import path from 'node:path'
+import { replaceFile } from '../src/server/system.ts'
+import { ytDlpPath as executable } from '../src/server/paths.ts'
+import { download, extract, verify } from './baixar.mjs'
 
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000
 const RELEASE_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
-const ASSET = 'yt-dlp_macos.zip'
+const ASSET = process.platform === 'win32' ? 'yt-dlp_win.zip' : 'yt-dlp_macos.zip'
 
-const binDir = path.join(import.meta.dirname, '..', 'bin')
-const installDir = path.join(binDir, 'yt-dlp')
-const executable = path.join(installDir, 'yt-dlp_macos')
-
-const download = async (name) => {
-  const response = await fetch(`${RELEASE_URL}/${name}`, { signal: AbortSignal.timeout(120_000) })
-  if (!response.ok) throw new Error(`Download de ${name} falhou (HTTP ${response.status})`)
-  return Buffer.from(await response.arrayBuffer())
-}
+const installDir = path.dirname(executable)
 
 const install = async () => {
-  const [archive, sums] = await Promise.all([download(ASSET), download('SHA2-256SUMS')])
-  const expected = sums
-    .toString('utf8')
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/))
-    .find(([, name]) => name === ASSET)?.[0]
-  const actual = createHash('sha256').update(archive).digest('hex')
-  if (!expected || expected !== actual) throw new Error('A soma de verificação do yt-dlp não confere')
-
-  mkdirSync(binDir, { recursive: true })
-  const zipPath = path.join(binDir, ASSET)
-  const stagingDir = path.join(binDir, 'yt-dlp.novo')
-  rmSync(stagingDir, { recursive: true, force: true })
-  writeFileSync(zipPath, archive)
-  execFileSync('/usr/bin/ditto', ['-x', '-k', zipPath, stagingDir])
-  rmSync(zipPath)
+  const [archive, sums] = await Promise.all([download(`${RELEASE_URL}/${ASSET}`), download(`${RELEASE_URL}/SHA2-256SUMS`)])
+  verify(archive, sums, ASSET)
+  const stagingDir = `${installDir}.novo`
+  extract(archive, stagingDir)
   rmSync(installDir, { recursive: true, force: true })
-  renameSync(stagingDir, installDir)
+  replaceFile(stagingDir, installDir)
   const now = new Date()
   utimesSync(executable, now, now)
 }

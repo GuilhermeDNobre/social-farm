@@ -20,7 +20,7 @@ describe('store', () => {
   })
   afterAll(() => {
     getDb().close()
-    rmSync(dir, { recursive: true })
+    rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   })
 
   it('atualiza o vídeo sem perder a capa e guarda uma medição por dia', () => {

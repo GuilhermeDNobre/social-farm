@@ -2,11 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { fakeCommand } from '@/test/fake-command'
 import type { PhoneBatch } from '@/lib/iphone'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-retomar-'))
 vi.stubEnv('UGC_DATA_DIR', dir)
-vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
+vi.stubEnv('PATH', dir + path.delimiter + process.env.PATH)
 const { startBatch, latestBatch, resumeBatch } = await import('@/server/iphone-runner')
 const { getDb } = await import('@/server/db')
 const { app } = await import('@/server/app')
@@ -26,9 +27,9 @@ const running = (pid: number): boolean => {
 
 describe('fila do iPhone fora do painel', () => {
   beforeAll(() => {
-    writeFileSync(path.join(dir, 'iph'), '#!/bin/sh\necho \'{"apps":[]}\'\n', { mode: 0o700 })
+    fakeCommand(dir, 'iph', '#!/bin/sh\necho \'{"apps":[]}\'\n')
     // Na primeira vez cai ou trava, conforme o pedido. Ao ser retomado, continua o que encontrou na pasta.
-    writeFileSync(path.join(dir, 'codex'), `#!/usr/bin/env node
+    fakeCommand(dir, 'codex', `#!/usr/bin/env node
 const fs=require('node:fs')
 if(process.argv[2]==='login') process.exit(0)
 const resumed=process.argv[3]==='resume'
@@ -48,13 +49,13 @@ if(resumed||handle==='julia'){
   if(prompt.includes('"preferencias":"travar"')) setInterval(()=>{},500)
   else setTimeout(()=>{console.log(JSON.stringify({type:'turn.failed',error:{message:'limite de uso atingido'}}));process.exitCode=1},1200)
 }
-`, { mode: 0o700 })
+`)
     for (const handle of ['nina', 'julia', 'sofia']) ids.push(store.insertAccount(store.insertPersona(handle, ''), handle))
   })
   afterAll(() => {
     getDb().close()
     vi.unstubAllEnvs()
-    rmSync(dir, { recursive: true })
+    rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   })
 
   it('guarda o motivo da queda e continua a mesma conversa do Codex, sem repetir a conta pronta', async () => {

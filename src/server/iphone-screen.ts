@@ -1,18 +1,16 @@
-import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
-import { env, latestBatch } from '@/server/iphone-runner'
+import { latestBatch } from '@/server/iphone-runner'
+import { runTool } from '@/server/system'
 
-const run = promisify(execFile)
 const CAPTURE_TIMEOUT_MS = 8000
 
 const capture = async (): Promise<Buffer<ArrayBuffer>> => {
   const directory = await mkdtemp(path.join(tmpdir(), 'ugc-tela-'))
   try {
     const file = path.join(directory, 'tela.png')
-    await run('iph', ['screenshot', '-o', file], { env: env(), timeout: CAPTURE_TIMEOUT_MS })
+    await runTool('iph', ['screenshot', '-o', file], { timeout: CAPTURE_TIMEOUT_MS })
     return await readFile(file)
   } finally {
     await rm(directory, { recursive: true, force: true })

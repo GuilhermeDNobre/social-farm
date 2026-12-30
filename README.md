@@ -2,7 +2,7 @@
 
 <p align="center">
   Painel local de aquecimento para <strong>TikTok</strong> e <strong>Instagram</strong>.<br>
-  Veja no Mac quais contas já usou hoje e por quanto tempo.
+  Veja no Mac ou no Windows quais contas já usou hoje e por quanto tempo.
 </p>
 
 <p align="center">
@@ -25,11 +25,11 @@ Você cria as contas e publica os vídeos nos próprios aplicativos. [Veja como 
 
 ## Começar
 
-O painel roda no **Mac**, sem cadastro. O iPhone e o Codex são opcionais.
+O painel roda no **Mac** e no **Windows 10 ou 11** (x64), sem cadastro. O iPhone e o Codex são opcionais.
 
 ### 1. Confira o que está instalado
 
-Você precisa do **Git**, do **Node.js 24 ou mais recente** e do **pnpm**. Para conferir, pressione **⌘ + Espaço**, procure por **Terminal** e abra o aplicativo. Cole o bloco abaixo e pressione **Enter**.
+Você precisa do **Git**, do **Node.js 24 ou mais recente** e do **pnpm**. Abra o **Terminal**: no Mac, pressione **⌘ + Espaço** e procure por ele; no Windows, clique em **Iniciar** e procure por **Terminal** ou **PowerShell**. Cole o bloco abaixo e pressione **Enter**.
 
 ```bash
 git --version
@@ -38,7 +38,7 @@ pnpm --version
 ```
 
 <details>
-<summary><strong>Como instalo o que falta?</strong></summary>
+<summary><strong>Como instalo o que falta no Mac?</strong></summary>
 
 1. **Git** — se o Mac oferecer as ferramentas de desenvolvimento, clique em **Instalar**. Se a janela não aparecer e o comando estiver faltando, rode `xcode-select --install`.
 2. **Node.js** — [baixe a versão 24 ou mais recente](https://nodejs.org/pt-br/download) e siga as instruções do instalador para macOS.
@@ -48,12 +48,24 @@ Abra o Terminal de novo e repita os três comandos para conferir as versões.
 
 </details>
 
+<details>
+<summary><strong>Como instalo o que falta no Windows?</strong></summary>
+
+```powershell
+winget install --id Git.Git
+winget install --id OpenJS.NodeJS
+```
+
+Feche o Terminal, abra de novo e rode `npm install -g pnpm`. Se o PowerShell bloquear o `pnpm` por causa da política de execução de scripts, use `pnpm.cmd` no lugar de `pnpm` ou abra o Prompt de Comando.
+
+</details>
+
 ### 2. Baixe o projeto e instale as dependências
 
-Execute este bloco só na primeira vez. Ele cria a pasta `~/social-farm` no seu Mac.
+Execute este bloco só na primeira vez. Ele cria a pasta `social-farm` na sua pasta de usuário. No Windows, use o PowerShell, porque o Prompt de Comando não entende o `~`.
 
 ```bash
-git clone https://github.com/gabrielbuzziv/social-farm.git ~/social-farm
+git clone https://github.com/GuilhermeDNobre/social-farm.git ~/social-farm
 cd ~/social-farm
 pnpm install
 ```
@@ -64,9 +76,9 @@ pnpm install
 pnpm dev
 ```
 
-Na primeira execução, aguarde o download do [yt-dlp](https://github.com/yt-dlp/yt-dlp), que lê os vídeos do TikTok. Quando o endereço aparecer no Terminal, abra **[http://127.0.0.1:4477](http://127.0.0.1:4477)** no navegador do Mac. Na tela **Visão geral**, você verá **Nova persona**.
+Na primeira execução, aguarde o download do [yt-dlp](https://github.com/yt-dlp/yt-dlp), que lê os vídeos do TikTok. Quando o endereço aparecer no Terminal, abra **[http://127.0.0.1:4477](http://127.0.0.1:4477)** no navegador. Na tela **Visão geral**, você verá **Nova persona**.
 
-Deixe o Terminal aberto. Para encerrar o painel, pressione **Control + C**. Nas próximas vezes, basta rodar estes dois comandos.
+Deixe o Terminal aberto. Para encerrar o painel, pressione **Ctrl + C**. Nas próximas vezes, basta rodar estes dois comandos.
 
 ```bash
 cd ~/social-farm
@@ -94,6 +106,8 @@ Para automatizar o aquecimento, você precisa de acesso ao [Codex](https://githu
 O Codex pode assistir a vídeos e curtir até cinco por conta. **Comentários exigem sua aprovação** em até 45 segundos. Sem resposta, a sugestão expira.
 
 > TikTok e Instagram podem restringir contas que usam automação. Leia as regras de cada rede. Durante a sessão, o Codex envia à OpenAI o perfil da persona, as instruções e as leituras e capturas de tela do aplicativo.
+
+A automação funciona só com iPhone. No Windows, o assistente também confere o serviço de dispositivos da Apple, que faz a conexão pelo cabo.
 
 Conecte o iPhone por cabo, desbloqueie a tela e abra outra aba do Terminal.
 
@@ -174,7 +188,7 @@ Ao abrir o painel, a Farm consulta as contas de personas ativas se já passaram 
 
 ## Privacidade
 
-O painel só aceita conexões deste Mac. Ele não pede nem guarda senhas das redes ou credenciais do Codex.
+O painel só aceita conexões deste computador. Ele não pede nem guarda senhas das redes ou credenciais do Codex.
 
 Fora das [sessões no iPhone](#sessões-no-iphone), a Farm acessa o TikTok para ler perfis públicos e o GitHub para baixar o leitor de vídeos e atualizá-lo a cada 14 dias.
 
