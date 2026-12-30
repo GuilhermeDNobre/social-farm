@@ -14,15 +14,17 @@ const { postPhone } = await import('@/server/routes/iphone')
 const ids: number[] = []
 beforeAll(() => {
   fakeCommand(dir, 'iph', '#!/bin/sh\necho \'{"apps":[]}\'\n')
-  fakeCommand(dir, 'codex',
+  fakeCommand(dir, 'claude',
     `#!/usr/bin/env node
 const fs=require('node:fs')
-if(process.argv[2]==='login') process.exit(0)
+const emit=(event)=>fs.writeSync(1,JSON.stringify(event)+'\\n')
+const finish=(report)=>emit({type:'result',subtype:'success',is_error:false,structured_output:report})
+if(process.argv[2] === 'auth') process.exit(0)
 const prompt=fs.readFileSync(0,'utf8')
-const resume=process.argv[3]==='resume'
+const resume=process.argv.includes('--resume')
 const handle=prompt.match(/(?:apenas para|A sessão de) @([\\w.]+)/)[1]
-const config=process.argv[process.argv.indexOf('-c')+1]
-const [,,account,duration,platform]=JSON.parse(config.match(/args=(\\[.*\\]),required/)[1])
+const config = JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf('--mcp-config') + 1], 'utf8'))
+const [,,account,duration,platform]=config.mcpServers.ugc.args
 const minutes=Number(duration)
 if(account!==handle || (platform==='instagram' && !prompt.includes('tocar com "@'+handle+'"'))) process.exit(1)
 if(resume) {
@@ -33,9 +35,9 @@ if(resume) {
   if(!prompt.includes('Navegue por '+minutes+' min')) process.exit(1)
 }
 if(prompt.includes('"preferencias":"falha no seletor"') && handle==='sofia.teste') {
-  console.log(JSON.stringify({type:'thread.started',thread_id:'sessao-seletor'}))
+  emit({type:'system',subtype:'init',session_id:'sessao-seletor'})
   fs.writeFileSync('progress.json', JSON.stringify({platform,handle,started:0,likes:[],comments:[],events:[{at:Date.now(),message:'Abrindo Instagram'}],searches:[],warning:''}))
-  fs.writeFileSync('result.json',JSON.stringify({handle,completed:false,notes:'Toque indisponível.',warning:'',videosWatched:0,videosPartial:0,confirmedLikes:0}))
+  finish(({handle,completed:false,notes:'Toque indisponível.',warning:'',videosWatched:0,videosPartial:0,confirmedLikes:0}))
   process.exit(0)
 }
 const progress={platform,handle,started:Date.now()-minutes*60000-(prompt.includes('segunda')?60000:0),likes:['@bia'],comments:[],events:[{at:Date.now(),message:'Assistindo a @bia'}],searches:['enxoval'],warning:''}
@@ -45,7 +47,7 @@ if(prompt.includes('aguardar')) progress.pending={id:'teste'}
 if(prompt.includes('"preferencias":"aviso"')) progress.warning='Atividade suspeita'
 fs.writeFileSync('progress.json',JSON.stringify(progress))
 if(progress.pending) setInterval(()=>{},500)
-else fs.writeFileSync('result.json',JSON.stringify({handle:prompt.includes('"preferencias":"errada"')?'outra':handle,completed:true,notes:'ok',warning:'',videosWatched:handle==='julia'?0:2,videosPartial:3,confirmedLikes:handle==='julia'?0:1}))
+else finish(({handle:prompt.includes('"preferencias":"errada"')?'outra':handle,completed:true,notes:'ok',warning:'',videosWatched:handle==='julia'?0:2,videosPartial:3,confirmedLikes:handle==='julia'?0:1}))
 `)
   for (const handle of ['nina', 'julia', 'sofia', 'clara'])
     ids.push(store.insertAccount(store.insertPersona(handle, ''), handle))

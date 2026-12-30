@@ -26,7 +26,7 @@ export const getPhone = async (request: Request): Promise<Response> => {
   }
 }
 
-/** Log do Codex de uma conta da fila. */
+/** Log do Claude de uma conta da fila. */
 export const getPhoneLog = (request: Request, id: string): Response => {
   if (!local(request)) return reject(Error('Acesso local necessário.'), 403)
   // O id vira nome de pasta.

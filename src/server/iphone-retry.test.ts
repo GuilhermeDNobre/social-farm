@@ -18,27 +18,30 @@ const finished = async (): Promise<void> => vi.waitFor(() => expect(latestBatch(
 const waiting = async (): Promise<void> => vi.waitFor(() => expect(latestBatch()?.jobs[0]?.status).toBe('retrying'), { timeout: 4000 })
 
 beforeAll(() => {
-  // A fila e a ponte são as reais. Só o Codex e as respostas do aparelho são locais.
+  // A fila e a ponte são as reais. Só o Claude e as respostas do aparelho são locais.
   fakeCommand(dir, 'iph', '#!/bin/sh\nif [ -f screen ]; then cat screen; else echo \'{"apps":[]}\'; fi\n')
-  fakeCommand(dir, 'codex', String.raw`#!/usr/bin/env node
+  fakeCommand(dir, 'claude', String.raw`#!/usr/bin/env node
 const fs = require('node:fs')
+const emit=(event)=>fs.writeSync(1,JSON.stringify(event)+'\n')
+const finish=(report)=>emit({type:'result',subtype:'success',is_error:false,structured_output:report})
 const {spawnSync} = require('node:child_process')
-if (process.argv[2] === 'login') process.exit(0)
+if (process.argv[2] === 'auth') process.exit(0)
 const prompt = fs.readFileSync(0, 'utf8')
-const config = process.argv[process.argv.indexOf('-c') + 1]
-const args = JSON.parse(config.match(/args=(\[.*\]),required/)[1])
+const config = JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf('--mcp-config') + 1], 'utf8'))
+const args = config.mcpServers.ugc.args
 const [,,handle,minutes] = args
-const resume = process.argv[3] === 'resume'
+const resume = process.argv.includes('--resume')
+fs.writeFileSync('schema.json', process.argv[process.argv.indexOf('--json-schema') + 1])
 const read = () => JSON.parse(fs.readFileSync('progress.json'))
 const save = (p) => fs.writeFileSync('progress.json', JSON.stringify(p))
-fs.appendFileSync('calls', (resume ? process.argv.at(-2) : 'nova') + '\n')
+fs.appendFileSync('calls', (resume ? process.argv[process.argv.indexOf('--resume') + 1] : 'nova') + '\n')
 if (resume) fs.copyFileSync('progress.json', 'recebido.json')
-if (handle !== 'sem.conversa') console.log(JSON.stringify({type:'thread.started', thread_id:'conversa-' + handle}))
+if (handle !== 'sem.conversa') emit({type:'system',subtype:'init',session_id:'conversa-' + handle})
 if (handle === 'janela') {
   fs.writeFileSync(resume ? 'retomada' : 'inicial', prompt)
   if (!resume) {
     save({platform:'tiktok',handle,started:0,likes:[],comments:[],searches:[],events:[{at:Date.now(),message:'Abrindo TikTok'}],warning:''})
-    fs.writeFileSync('result.json',JSON.stringify({handle,completed:false,warning:'',notes:'Janela de sugestões. Voltar não funcionou.',
+    finish(({handle,completed:false,warning:'',notes:'Janela de sugestões. Voltar não funcionou.',
       navigationBlocked:true,videosWatched:0,videosPartial:0,confirmedLikes:0}))
     return
   }
@@ -57,13 +60,13 @@ if (completed) {
   p.events.push({at:Date.now(),message:'Assistindo a @bia'})
   if (['rede','sem.conversa'].includes(handle) && !resume) {
     save({...p,started:Date.now()-41000,likes:['@bia'],searches:['mala'],videos:[{author:'@bia',seconds:35}]})
-    console.log(JSON.stringify({type:'turn.failed',error:{message:'stream disconnected before completion'}}))
+    emit({type:'result',subtype:'success',is_error:true,result:'stream disconnected before completion'})
     process.exitCode = 1
     return
   }
   save({...p,started:Date.now()-Number(minutes)*60000})
 }
-fs.writeFileSync('result.json',JSON.stringify({
+finish(({
   handle,completed,navigationBlocked:!completed,warning:handle === 'aviso' ? 'Conta restrita' : '',notes:'Relatório do agente',
   videosWatched:completed ? 1 : 0, videosPartial:0, confirmedLikes:read().likes.length
 }))
@@ -120,7 +123,7 @@ it('leva o obstáculo para a próxima tentativa mesmo sem falha de ferramenta', 
   expect(store.listWarmupSessions().filter((s) => s.accountId === id)).toHaveLength(1)
 }, 10_000)
 
-it('não recomeça a navegação do zero quando a conversa do Codex não foi salva', async () => {
+it('não recomeça a navegação do zero quando a conversa do Claude não foi salva', async () => {
   const id = account('sem.conversa')
   const batch = await startBatch([id], 3, 'teste')
   await finished()
@@ -137,7 +140,7 @@ it.each(['alerta', 'aviso', 'divergente'])('não insiste nem passa para outra co
   expect(latestBatch()?.jobs[0]!.detail).toContain({ alerta: 'Verificação de segurança', aviso: 'Conta restrita', divergente: 'Encontrei @outra' }[handle]!)
 })
 
-it('respeita Parar fila durante a espera, mesmo sem um Codex aberto', async () => {
+it('respeita Parar fila durante a espera, mesmo sem um Claude aberto', async () => {
   const batch = await startBatch([account('cancelar'), account('fim.cancelar')], 3, 'teste')
   await waiting()
   controlBatch(batch.id, 'stop')

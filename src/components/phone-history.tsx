@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { CodexLogEntry } from '@/lib/codex-log'
+import type { AgentLogEntry } from '@/lib/agent-log'
 import type { PhoneJob } from '@/lib/iphone'
 import { recentActivity } from '@/lib/phone-progress'
 import { cn } from '@/lib/utils'
@@ -8,12 +8,12 @@ import { cn } from '@/lib/utils'
 const REFRESH_MS = 2000
 
 interface LogState {
-  entries: CodexLogEntry[] | null
+  entries: AgentLogEntry[] | null
   error: boolean
 }
 
 /** Lê o log ao abrir e, com a sessão em andamento, de novo a cada 2 segundos. */
-const useCodexLog = (jobId: string, live: boolean): LogState => {
+const useAgentLog = (jobId: string, live: boolean): LogState => {
   const [state, setState] = useState<LogState>({ entries: null, error: false })
   useEffect(() => {
     const controller = new AbortController()
@@ -22,7 +22,7 @@ const useCodexLog = (jobId: string, live: boolean): LogState => {
       try {
         const response = await fetch(`/api/iphone/log/${jobId}`, { cache: 'no-store', signal })
         if (!response.ok) throw new Error(`O log respondeu ${response.status}`)
-        const { entries }: { entries: CodexLogEntry[] } = await response.json()
+        const { entries }: { entries: AgentLogEntry[] } = await response.json()
         if (!signal.aborted) setState({ entries, error: false })
       } catch (error) {
         if (signal.aborted) return
@@ -62,29 +62,29 @@ const HistoryList = ({ label, lines }: HistoryListProps): ReactNode => (
   </ol>
 )
 
-const logClasses: Record<CodexLogEntry['kind'], string> = {
+const logClasses: Record<AgentLogEntry['kind'], string> = {
   message: '',
   tool: 'line-clamp-3 font-mono text-xs/5 text-muted-foreground',
   error: 'text-destructive',
 }
 
-interface CodexLogProps {
+interface AgentLogProps {
   jobId: string
   live: boolean
 }
 
-const CodexLog = ({ jobId, live }: CodexLogProps): ReactNode => {
-  const { entries, error } = useCodexLog(jobId, live)
+const AgentLog = ({ jobId, live }: AgentLogProps): ReactNode => {
+  const { entries, error } = useAgentLog(jobId, live)
   if (!entries) return <p className="py-1 text-muted-foreground">{error ? 'Não foi possível ler o log.' : 'Carregando o log…'}</p>
   if (entries.length === 0) return <p className="py-1 text-muted-foreground">Nada registrado ainda.</p>
-  return <HistoryList label="Log do Codex" lines={entries.map(({ at, kind, text }) => ({ at, text, className: logClasses[kind] }))} />
+  return <HistoryList label="Log do Claude" lines={entries.map(({ at, kind, text }) => ({ at, text, className: logClasses[kind] }))} />
 }
 
 type View = 'activity' | 'log'
 
 const views: { value: View; label: string }[] = [
   { value: 'activity', label: 'Atividade' },
-  { value: 'log', label: 'Log do Codex' },
+  { value: 'log', label: 'Log do Claude' },
 ]
 
 interface PhoneHistoryProps {
@@ -92,7 +92,7 @@ interface PhoneHistoryProps {
   live: boolean
 }
 
-/** O que foi feito, em resumo, ou tudo o que o Codex disse e chamou. */
+/** O que foi feito, em resumo, ou tudo o que o Claude disse e chamou. */
 export const PhoneHistory = ({ job, live }: PhoneHistoryProps): ReactNode => {
   const [view, setView] = useState<View>('activity')
   const events = job.progress?.events ?? []
@@ -118,7 +118,7 @@ export const PhoneHistory = ({ job, live }: PhoneHistoryProps): ReactNode => {
         ))}
       </ToggleGroup>
       {view === 'log'
-        ? <CodexLog jobId={job.id} live={live} />
+        ? <AgentLog jobId={job.id} live={live} />
         : activity.length > 0
           ? <HistoryList label="Atividade" lines={activity.map(({ at, message }, index) => ({ at, text: message, className: index > 0 ? 'text-muted-foreground' : '' }))} />
           : <p className="py-1 text-muted-foreground">Nada registrado ainda.</p>}

@@ -30,21 +30,23 @@ const phone = (reply: string): void => writeFileSync(path.join(dir, 'tela.json')
 beforeAll(() => {
   fakeCommand(dir, 'iph', `#!/bin/sh\n[ "$1" = --version ] && exit 0\ncat '${dir}/tela.json'\ngrep -q '"ok":false' '${dir}/tela.json' && exit 1\nexit 0\n`)
   // Só a primeira conta tem o problema pedido no prompt.
-  fakeCommand(dir, 'codex', String.raw`#!/usr/bin/env node
+  fakeCommand(dir, 'claude', String.raw`#!/usr/bin/env node
 const fs = require('node:fs')
-if (process.argv[2] === 'login') process.exit(0)
+const emit=(event)=>fs.writeSync(1,JSON.stringify(event)+'\n')
+const finish=(report)=>emit({type:'result',subtype:'success',is_error:false,structured_output:report})
+if (process.argv[2] === 'auth') process.exit(0)
 const prompt = fs.readFileSync(0, 'utf8')
-const config = process.argv[process.argv.indexOf('-c') + 1]
-const [,,handle,minutes,platform] = JSON.parse(config.match(/args=(\[.*\]),required/)[1])
-const resume = process.argv[3] === 'resume'
+const config = JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf('--mcp-config') + 1], 'utf8'))
+const [,,handle,minutes,platform] = config.mcpServers.ugc.args
+const resume = process.argv.includes('--resume')
 fs.appendFileSync('calls', 'x')
 if (!resume) fs.writeFileSync('caso', handle.startsWith('primeira') ? prompt.match(/"preferencias":"([^"]*)"/)[1] : '')
 const problem = fs.readFileSync('caso', 'utf8')
-console.log(JSON.stringify({type:'thread.started',thread_id:'conversa'}))
+emit({type:'system',subtype:'init',session_id:'conversa'})
 const at = Date.now()
 const facebook = 'Este Reel também aparece no Facebook. Saiba mais.'
 const base = {platform,handle,likes:[],comments:[],searches:[],events:[{at,message:'Assistindo a @bia'}],warning:''}
-const report = (data) => fs.writeFileSync('result.json', JSON.stringify({handle,completed:true,navigationBlocked:false,accountBlocked:false,
+const report = (data) => finish(({handle,completed:true,navigationBlocked:false,accountBlocked:false,
   videosWatched:1,videosPartial:0,confirmedLikes:0,notes:'ok',warning:'',...data}))
 const stopEarly = () => fs.writeFileSync('progress.json', JSON.stringify({...base,started:at-40000}))
 const always = {incompleta:{completed:false,notes:'Parei no meio.'}, bloqueio:{completed:false,warning:'Entre para continuar',accountBlocked:true},
@@ -56,10 +58,9 @@ if (!resume && problem === 'ponte presa') {
   const bridge = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(()=>{},500)', process.cwd()], {detached:true,stdio:'ignore'})
   bridge.unref()
   fs.writeFileSync('ponte.pid', String(bridge.pid)); fs.writeFileSync('ponte-antiga', String(bridge.pid))
-  fs.writeFileSync('result.json','')
   process.exit(0)
 }
-if (!resume && problem === 'relatorio') { stopEarly(); fs.writeFileSync('result.json',''); process.exit(0) }
+if (!resume && problem === 'relatorio') { stopEarly(); process.exit(0) }
 fs.writeFileSync('progress.json', JSON.stringify({...base,started:at-Number(minutes)*60000,...(!resume && problem === 'sem perfil final' ? {} : {verifiedAt:at})}))
 report({})
 `)
@@ -93,7 +94,7 @@ it.each([
   expect(calls(batch)).toBe(1)
 }, 20_000)
 
-it('espera o iPhone voltar antes de abrir o Codex', async () => {
+it('espera o iPhone voltar antes de abrir o Claude', async () => {
   phone('{"ok":false,"error":{"code":"not_connected","message":"No device"}}')
   await startBatch(accounts(), 3, 'normal')
   await vi.waitFor(() => expect(latestBatch()?.jobs[0]).toMatchObject({

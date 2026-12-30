@@ -25,7 +25,7 @@ const request = async (path: string, init: RequestInit): Promise<Result<PhoneBat
 
 const readBatch = (): Promise<Result<PhoneBatch | null>> => request('/api/iphone', { cache: 'no-store' })
 
-/** Além de ler a fila, confere se o Codex CLI está conectado. */
+/** Além de ler a fila, confere se o Claude Code está conectado. */
 const checkPhone = (): Promise<Result<PhoneBatch | null>> => request('/api/iphone?check=1', { cache: 'no-store' })
 
 const sendCommand = (command: PhoneCommand): Promise<Result<PhoneBatch | null>> =>

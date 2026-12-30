@@ -74,8 +74,8 @@ const navigationTime = (count: number, values: Pick<PhoneSessionInput, 'minutes'
 type Connection = 'checking' | 'ready' | 'unavailable'
 
 const connectionLabels: Record<Connection, string> = {
-  checking: 'Verificando Codex CLI…',
-  ready: 'Codex CLI conectado',
+  checking: 'Verificando Claude Code…',
+  ready: 'Claude Code conectado',
   unavailable: 'Conexão indisponível',
 }
 
@@ -109,7 +109,7 @@ const PhoneSessionForm = ({ accounts, connection, onStarted }: PhoneSessionFormP
       <AccountsField control={form.control} accounts={accounts} />
       <MinutesField control={form.control} />
       <TextareaField control={form.control} name="prompt" label="Prompt de conteúdo" className="min-h-28" />
-      <FieldDescription>O Codex recebe leituras e capturas dos apps selecionados. Comentários exigem sua aprovação em até 45 segundos.</FieldDescription>
+      <FieldDescription>O Claude recebe leituras e capturas dos apps selecionados. Comentários exigem sua aprovação em até 45 segundos.</FieldDescription>
       <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
         <span role="status">{connectionLabels[connection]}</span>
         <span className="tabular-nums">{navigationTime(count, { minutes, maxMinutes })}</span>

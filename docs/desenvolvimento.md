@@ -50,7 +50,7 @@ Para testar sem mexer nos seus dados, use outra pasta: `UGC_DATA_DIR=/tmp/ugc-te
 
 ## macOS e Windows
 
-As diferenças ficam em `src/server/system.ts`: achar o Codex e o `iph`, encerrar processos com os filhos e impedir o computador de dormir. Use `runTool` ou `command` para abrir programas externos, porque o Windows não abre direto os atalhos `.cmd` do npm.
+As diferenças ficam em `src/server/system.ts`: achar o Claude e o `iph`, encerrar processos com os filhos e impedir o computador de dormir. Use `runTool` ou `command` para abrir programas externos, porque o Windows não abre direto os atalhos `.cmd` do npm.
 
 | | macOS | Windows |
 | --- | --- | --- |

@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline/promises'
 const { command: resolve, env, isWindows } = await import('../src/server/system.ts')
 const { latestBatch } = await import('../src/server/iphone-runner.ts')
 
-const CODEX_INSTALL = 'npm install -g @openai/codex'
+const CLAUDE_INSTALL = 'npm install -g @anthropic-ai/claude-code'
 const IPH_INSTALL = isWindows
   ? 'node scripts/instalar-iph.mjs'
   : 'curl -fsSL https://raw.githubusercontent.com/HyunSeob/iphone-cli/main/install.sh | sh'
@@ -71,17 +71,17 @@ const appleServiceReady = () => new Promise((done) => {
 
 const steps = [
   {
-    check: () => read('codex', ['--version']).ok,
-    ready: 'Codex CLI instalado',
-    problem: 'O Codex CLI não está instalado.',
-    command: CODEX_INSTALL,
+    check: () => read('claude', ['--version']).ok,
+    ready: 'Claude Code instalado',
+    problem: 'O Claude Code não está instalado.',
+    command: CLAUDE_INSTALL,
     question: 'Instalar agora?',
   },
   {
-    check: () => read('codex', ['login', 'status']).ok,
-    ready: 'Codex conectado à sua conta',
-    problem: 'O Codex ainda não está conectado à sua conta.',
-    command: 'codex login',
+    check: () => read('claude', ['auth', 'status']).ok,
+    ready: 'Claude conectado à sua conta',
+    problem: 'O Claude ainda não está conectado à sua conta.',
+    command: 'claude auth login',
     question: 'Entrar agora? O navegador vai abrir.',
   },
   {

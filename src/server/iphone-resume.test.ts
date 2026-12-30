@@ -29,13 +29,15 @@ describe('fila do iPhone fora do painel', () => {
   beforeAll(() => {
     fakeCommand(dir, 'iph', '#!/bin/sh\necho \'{"apps":[]}\'\n')
     // Na primeira vez cai ou trava, conforme o pedido. Ao ser retomado, continua o que encontrou na pasta.
-    fakeCommand(dir, 'codex', `#!/usr/bin/env node
+    fakeCommand(dir, 'claude', `#!/usr/bin/env node
 const fs=require('node:fs')
-if(process.argv[2]==='login') process.exit(0)
-const resumed=process.argv[3]==='resume'
+const emit=(event)=>fs.writeSync(1,JSON.stringify(event)+'\\n')
+const finish=(report)=>emit({type:'result',subtype:'success',is_error:false,structured_output:report})
+if(process.argv[2] === 'auth') process.exit(0)
+const resumed=process.argv.includes('--resume')
 const prompt=fs.readFileSync(0,'utf8')
 fs.writeFileSync('chamada-'+(resumed?'retomada':'inicial'),JSON.stringify({args:process.argv.slice(2),prompt}))
-console.log(JSON.stringify({type:'thread.started',thread_id:'${THREAD}'}))
+emit({type:'system',subtype:'init',session_id:'${THREAD}'})
 const handle=prompt.match(/@([\\w.]+)/)[1]
 const events=[{at:Date.now(),message:'Assistindo a @bia'}]
 const save=(p)=>fs.writeFileSync('progress.json',JSON.stringify(p))
@@ -43,11 +45,11 @@ const base={platform:'tiktok',handle,likes:['@bia'],comments:[],searches:[],even
 if(resumed||handle==='julia'){
   if(resumed) fs.copyFileSync('progress.json','recebido.json')
   save({...base,started:Date.now()-3*60000})
-  fs.writeFileSync('result.json',JSON.stringify({handle,completed:true,notes:'ok',warning:'',videosWatched:2,videosPartial:0,confirmedLikes:1}))
+  finish(({handle,completed:true,notes:'ok',warning:'',videosWatched:2,videosPartial:0,confirmedLikes:1}))
 }else{
   save({...base,started:Date.now()-40000,pending:{id:'teste'}})
   if(prompt.includes('"preferencias":"travar"')) setInterval(()=>{},500)
-  else setTimeout(()=>{console.log(JSON.stringify({type:'turn.failed',error:{message:'limite de uso atingido'}}));process.exitCode=1},1200)
+  else setTimeout(()=>{emit({type:'result',subtype:'success',is_error:true,result:'limite de uso atingido'});process.exitCode=1},1200)
 }
 `)
     for (const handle of ['nina', 'julia', 'sofia']) ids.push(store.insertAccount(store.insertPersona(handle, ''), handle))
@@ -58,12 +60,12 @@ if(resumed||handle==='julia'){
     rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 100 })
   })
 
-  it('guarda o motivo da queda e continua a mesma conversa do Codex, sem repetir a conta pronta', async () => {
+  it('guarda o motivo da queda e continua a mesma conversa do Claude, sem repetir a conta pronta', async () => {
     const batch = await startBatch([ids[1]!, ids[0]!], 3, 'cair')
     await until(({ active }) => expect(active).toBe(false))
     const failed = latestBatch()!
     expect(failed.jobs.map(({ status }) => status)).toEqual(['done', 'failed'])
-    expect(failed.jobs[1]!.detail).toBe('O Codex parou: limite de uso atingido')
+    expect(failed.jobs[1]!.detail).toBe('O Claude parou: limite de uso atingido')
     expect(failed.resumable).toBe(true)
     const elapsed = failed.jobs[1]!.progress!.elapsed!
     expect(elapsed).toBeGreaterThanOrEqual(40)
@@ -73,8 +75,10 @@ if(resumed||handle==='julia'){
     await until(({ active }) => expect(active).toBe(false))
     expect(latestBatch()).toMatchObject({ resumable: false, jobs: [{ status: 'done' }, { status: 'done' }] })
     const call = JSON.parse(readFileSync(file(batch, 1, 'chamada-retomada'), 'utf8'))
-    expect(call.args.slice(0, 2)).toEqual(['exec', 'resume'])
-    expect(call.args.at(-2)).toBe(THREAD)
+    expect(call.args[call.args.indexOf('--resume') + 1]).toBe(THREAD)
+    // O agente não pode ganhar terminal, arquivos nem outros servidores.
+    expect(call.args[call.args.indexOf('--tools') + 1]).toBe('')
+    expect(call.args).toContain('--strict-mcp-config')
     expect(call.prompt).toContain('continua agora')
     // A ponte só religa o relógio depois de conferir o perfil, e a sugestão antiga já venceu.
     const received = JSON.parse(readFileSync(file(batch, 1, 'recebido.json'), 'utf8'))
@@ -94,21 +98,21 @@ if(resumed||handle==='julia'){
     expect((await see('..%2F..%2Fugc.db')).status).toBe(400)
   })
 
-  it('percebe que a fila morreu, encerra o Codex que sobrou e retoma', async () => {
+  it('percebe que a fila morreu, encerra o Claude que sobrou e retoma', async () => {
     const batch = await startBatch([ids[2]!], 3, 'travar')
     await until(({ jobs, pid }) => { expect(pid).toBeGreaterThan(0); expect(jobs[0]!.progress?.started).toBeGreaterThan(0) })
-    const codex = Number(readFileSync(file(batch, 0, 'codex.pid'), 'utf8'))
+    const agent = Number(readFileSync(file(batch, 0, 'agente.pid'), 'utf8'))
     const { pid } = latestBatch()!
     // Nem o painel nem o teste são o pai da fila.
     expect(pid).not.toBe(process.pid)
     process.kill(pid!, 'SIGKILL')
     await vi.waitFor(() => expect(running(pid!)).toBe(false))
-    expect(running(codex)).toBe(true)
+    expect(running(agent)).toBe(true)
     getDb().prepare('UPDATE phone_batches SET heartbeat=? WHERE id=?').run(Date.now() - 31_000, batch.id)
     expect(latestBatch()).toMatchObject({ active: false, resumable: true, jobs: [{ status: 'stopped', detail: 'A execução parou sem aviso. Retome para continuar.' }] })
 
     await resumeBatch(batch.id)
-    expect(running(codex)).toBe(false)
+    expect(running(agent)).toBe(false)
     await until(({ active }) => expect(active).toBe(false))
     expect(latestBatch()!.jobs[0]!.status).toBe('done')
   }, 20_000)

@@ -92,11 +92,11 @@ describe('andamento da fila', () => {
     log.mockRestore()
   }, 12_000)
 
-  it('abre o log do Codex da conta em andamento', async () => {
+  it('abre o log do Claude da conta em andamento', async () => {
     batch = batchOf(watching())
     show()
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Log do Codex' }))
-    expect(within(await screen.findByRole('list', { name: 'Log do Codex' })).getByText('ver() → imagem')).toBeVisible()
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Log do Claude' }))
+    expect(within(await screen.findByRole('list', { name: 'Log do Claude' })).getByText('ver() → imagem')).toBeVisible()
   })
 
   it('diz onde parou e retoma a fila', async () => {

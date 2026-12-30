@@ -3,7 +3,7 @@ import path from 'node:path'
 
 /**
  * Põe na pasta um programa de mentira, escrito em sh ou em Node.
- * No Windows ele ganha um atalho `.cmd` igual ao do npm, que é como o Codex chega ao painel.
+ * No Windows ele ganha um atalho `.cmd` igual ao do npm, que é como o Claude chega ao painel.
  */
 export const fakeCommand = (dir: string, name: string, script: string): void => {
   if (process.platform !== 'win32') {

@@ -6,7 +6,7 @@ Painel local, sem deploy e sem login. Veja o README para o funcionamento.
 
 1. Confira o Node 24 ou mais novo e rode `pnpm install`.
 2. Rode `pnpm configurar`. Sem terminal interativo, ele só mostra o primeiro item que falta e o comando. Peça a confirmação do usuário antes de instalar algo, rode o comando e repita até aparecer "Tudo pronto".
-3. `codex login` abre o navegador e quem entra na conta é o usuário. Nunca peça senha, token ou chave no chat.
+3. `claude auth login` abre o navegador e quem entra na conta é o usuário. Nunca peça senha, token ou chave no chat.
 4. No iPhone, quem toca em Confiar, digita o código e liga o Modo de Desenvolvedor é o usuário. `iph doctor` devolve em `checks[].user_action` o que falta fazer.
 5. Rode `pnpm dev` e abra http://127.0.0.1:4477. Os passos 2 a 4 só são necessários para as sessões no iPhone.
 

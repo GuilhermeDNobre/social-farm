@@ -19,6 +19,8 @@ it('encontra o JavaScript nos atalhos .cmd do npm e do pnpm', () => {
   const pnpm = '@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe"  "%~dp0\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n)'
   expect(shimTarget(shim, npm)).toBe(expected)
   expect(shimTarget(shim, pnpm)).toBe(expected)
+  const claude = '@ECHO off\r\n"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*'
+  expect(shimTarget(shim, claude)).toBe(path.resolve('atalhos', 'node_modules/@anthropic-ai/claude-code/bin/claude.exe'))
   expect(shimTarget(shim, '@echo off')).toBeNull()
 })
 

@@ -18,14 +18,14 @@
 
 Na Social Farm, uma **persona** reúne os perfis de um criador. A Lia tem um único cadastro, mesmo que publique nas duas redes.
 
-- Em **Aquecimento**, você registra o tempo de uso e os avisos de cada conta ou inicia uma sessão com o Codex no iPhone.
+- Em **Aquecimento**, você registra o tempo de uso e os avisos de cada conta ou inicia uma sessão com o Claude no iPhone.
 - Em **Visão geral**, você acompanha os seguidores e o desempenho dos vídeos de perfis públicos do TikTok.
 
 Você cria as contas e publica os vídeos nos próprios aplicativos. [Veja como criar seus perfis](https://gabrielbuzzi.com/farm/presente/).
 
 ## Começar
 
-O painel roda no **Mac** e no **Windows 10 ou 11** (x64), sem cadastro. O iPhone e o Codex são opcionais.
+O painel roda no **Mac** e no **Windows 10 ou 11** (x64), sem cadastro. O iPhone e o Claude são opcionais.
 
 ### 1. Confira o que está instalado
 
@@ -62,10 +62,10 @@ Feche o Terminal, abra de novo e rode `npm install -g pnpm`. Se o PowerShell blo
 
 ### 2. Baixe o projeto e instale as dependências
 
-Execute este bloco só na primeira vez. Ele cria a pasta `social-farm` na sua pasta de usuário. No Windows, use o PowerShell, porque o Prompt de Comando não entende o `~`.
+Execute este bloco só na primeira vez. Ele cria a pasta `social-farm` na sua pasta de usuário. No Windows, use o PowerShell, porque o Prompt de Comando não entende o `$HOME` nem o `~`.
 
 ```bash
-git clone https://github.com/GuilhermeDNobre/social-farm.git ~/social-farm
+git clone https://github.com/GuilhermeDNobre/social-farm.git "$HOME/social-farm"
 cd ~/social-farm
 pnpm install
 ```
@@ -101,13 +101,15 @@ No exemplo, os **12 minutos no Instagram** da Lia são contados separadamente do
 
 ## Sessões no iPhone
 
-Para automatizar o aquecimento, você precisa de acesso ao [Codex](https://github.com/openai/codex) e de um iPhone em português com **iOS 27 ou mais recente**. Deixe as contas conectadas nos aplicativos que vai usar.
+Para automatizar o aquecimento, você precisa do [Claude Code](https://code.claude.com/docs/en/overview) com uma conta do Claude e de um iPhone em português com **iOS 27 ou mais recente**. Deixe as contas conectadas nos aplicativos que vai usar.
 
-O Codex pode assistir a vídeos e curtir até cinco por conta. **Comentários exigem sua aprovação** em até 45 segundos. Sem resposta, a sugestão expira.
+O Claude pode assistir a vídeos e curtir até cinco por conta. **Comentários exigem sua aprovação** em até 45 segundos. Sem resposta, a sugestão expira.
 
-> TikTok e Instagram podem restringir contas que usam automação. Leia as regras de cada rede. Durante a sessão, o Codex envia à OpenAI o perfil da persona, as instruções e as leituras e capturas de tela do aplicativo.
+> TikTok e Instagram podem restringir contas que usam automação. Leia as regras de cada rede. Durante a sessão, o Claude envia à Anthropic o perfil da persona, as instruções e as leituras e capturas de tela do aplicativo.
 
 A automação funciona só com iPhone. No Windows, o assistente também confere o serviço de dispositivos da Apple, que faz a conexão pelo cabo.
+
+As sessões usam o limite do seu plano do Claude. Se a variável `ANTHROPIC_API_KEY` estiver definida, o Claude Code usa essa chave e a cobrança vai para a API.
 
 Conecte o iPhone por cabo, desbloqueie a tela e abra outra aba do Terminal.
 
@@ -116,7 +118,7 @@ cd ~/social-farm
 pnpm configurar
 ```
 
-1. Confirme a instalação do Codex e do [iPhone CLI](https://github.com/HyunSeob/iphone-cli) se estiverem faltando. Entre na sua conta do Codex quando o navegador abrir.
+1. Confirme a instalação do Claude Code e do [iPhone CLI](https://github.com/HyunSeob/iphone-cli) se estiverem faltando. Entre na sua conta do Claude quando o navegador abrir.
 2. Quando o iPhone pedir, toque em **Confiar**, digite o código e ative o **Modo de Desenvolvedor**. Se o assistente parar, siga a instrução na tela e repita `pnpm configurar` até aparecer **Tudo pronto**.
 3. No painel, abra **Aquecimento → Iniciar sessão**. Selecione uma conta, ajuste **Minutos por conta** e descreva o tema em **Prompt de conteúdo**.
 4. Clique em **Iniciar 1 sessão**. Deixe o iPhone desbloqueado e acompanhe a sessão pelo painel.
@@ -188,7 +190,7 @@ Ao abrir o painel, a Farm consulta as contas de personas ativas se já passaram 
 
 ## Privacidade
 
-O painel só aceita conexões deste computador. Ele não pede nem guarda senhas das redes ou credenciais do Codex.
+O painel só aceita conexões deste computador. Ele não pede nem guarda senhas das redes ou credenciais do Claude.
 
 Fora das [sessões no iPhone](#sessões-no-iphone), a Farm acessa o TikTok para ler perfis públicos e o GitHub para baixar o leitor de vídeos e atualizá-lo a cada 14 dias.
 
@@ -198,4 +200,4 @@ Fora das [sessões no iPhone](#sessões-no-iphone), a Farm acessa o TikTok para 
 
 Para usar a versão compilada, encerre `pnpm dev` e rode `pnpm start`. O endereço é o mesmo.
 
-[Guia de desenvolvimento](docs/desenvolvimento.md) · [Instruções para o Codex](AGENTS.md) · [Licença MIT](LICENSE)
+[Guia de desenvolvimento](docs/desenvolvimento.md) · [Instruções para o Claude](AGENTS.md) · [Licença MIT](LICENSE)

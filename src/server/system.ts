@@ -14,22 +14,22 @@ const system32 = (...parts: string[]): string => path.join(process.env.SystemRoo
 const powershell = system32('WindowsPowerShell', 'v1.0', 'powershell.exe')
 
 const extraFolders = (): string[] => {
-  // O npm instala o Codex ao lado do Node, seja qual for o gerenciador de versões.
+  // O npm instala o Claude ao lado do Node, seja qual for o gerenciador de versões.
   const common = [path.dirname(process.execPath), path.join(homedir(), '.local', 'bin')]
   if (!isWindows) return [...common, '/opt/homebrew/bin', '/usr/local/bin']
   return process.env.APPDATA ? [...common, path.join(process.env.APPDATA, 'npm')] : common
 }
 
-/** O ambiente dos programas externos, com as pastas em que o Codex e o iph costumam ficar. */
+/** O ambiente dos programas externos, com as pastas em que o Claude e o iph costumam ficar. */
 export const env = (): NodeJS.ProcessEnv => {
   // No Windows a variável costuma se chamar `Path`. Duas grafias juntas confundem os programas filhos.
   const rest = Object.entries(process.env).filter(([name]) => !isWindows || name.toUpperCase() !== 'PATH')
   return { ...Object.fromEntries(rest), PATH: [process.env.PATH ?? '', ...extraFolders()].join(path.delimiter) }
 }
 
-/** Lê de um atalho `.cmd` do npm ou do pnpm qual arquivo JavaScript ele abre. */
+/** Lê de um atalho `.cmd` do npm ou do pnpm qual arquivo ele abre: um JavaScript ou, no Claude Code, um `.exe`. */
 export const shimTarget = (shim: string, content: string): string | null => {
-  const target = content.match(/"([^"\r\n]+\.[cm]?js)"\s+%\*/)?.[1]
+  const target = content.match(/"([^"\r\n]+\.(?:[cm]?js|exe))"\s+%\*/)?.[1]
   if (!target) return null
   const file = target.replace(/^(?:%~dp0|%dp0%)[\\/]?/i, '').replaceAll('\\', path.sep)
   return path.resolve(path.dirname(shim), file)
@@ -37,7 +37,7 @@ export const shimTarget = (shim: string, content: string): string | null => {
 
 /**
  * Como abrir um programa do PATH. O Windows só abre `.exe` direto, e o npm cria atalhos `.cmd`.
- * Abrir o JavaScript do atalho com o Node evita o cmd.exe, que estragaria aspas e acentos dos argumentos.
+ * Abrir direto o que o atalho abriria evita o cmd.exe, que estragaria aspas e acentos dos argumentos.
  */
 export const command = (name: string): [file: string, ...args: string[]] => {
   if (!isWindows) return [name]
@@ -45,8 +45,8 @@ export const command = (name: string): [file: string, ...args: string[]] => {
     const executable = path.join(folder, `${name}.exe`)
     if (existsSync(executable)) return [executable]
     const shim = path.join(folder, `${name}.cmd`)
-    const script = existsSync(shim) ? shimTarget(shim, readFileSync(shim, 'utf8')) : null
-    if (script && existsSync(script)) return [process.execPath, script]
+    const target = existsSync(shim) ? shimTarget(shim, readFileSync(shim, 'utf8')) : null
+    if (target && existsSync(target)) return target.endsWith('.exe') ? [target] : [process.execPath, target]
   }
   return [name]
 }
@@ -56,7 +56,7 @@ interface RunOptions {
   maxBuffer?: number
 }
 
-/** Executa o Codex ou o iph e espera terminar. */
+/** Executa o Claude ou o iph e espera terminar. */
 export const runTool = (name: string, args: string[], options: RunOptions = {}): Promise<{ stdout: string; stderr: string }> => {
   const [file, ...prefix] = command(name)
   return run(file, [...prefix, ...args], { ...options, env: env(), encoding: 'utf8', windowsHide: true })

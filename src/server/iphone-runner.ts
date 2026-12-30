@@ -10,7 +10,7 @@ import { appendLog, jobFolder } from '@/server/iphone-files'
 import { command, commandLine, env, isAlive, killTree, runTool } from '@/server/system'
 import { startOfDay } from '@/lib/dates'
 import { formatMinutes, pluralize } from '@/lib/format'
-import { codexLogEntry } from '@/lib/codex-log'
+import { agentLogReader } from '@/lib/agent-log'
 import { platforms } from '@/lib/platform'
 import { listWarmups, type WarmupOverview } from '@/server/warmup-overview'
 import { insertWarmup } from '@/server/store'
@@ -70,9 +70,9 @@ export const phoneAccount = ({ account, persona, sessions, assessment }: WarmupO
 
 export const checkCli = async (): Promise<void> => {
   try {
-    await runTool('codex', ['login', 'status'], { timeout: 8000 })
+    await runTool('claude', ['auth', 'status'], { timeout: 20_000 })
   } catch {
-    throw Error('O Codex não está pronto neste computador. Rode pnpm configurar na pasta do projeto.')
+    throw Error('O Claude não está pronto neste computador. Rode pnpm configurar na pasta do projeto.')
   }
   try {
     await runTool('iph', ['--version'], { timeout: 5000 })
@@ -104,15 +104,15 @@ const LONG_SILENCE_MS = 10 * 60_000
 const RESUME_WINDOW_MS = 2 * 3600_000
 
 /** Encerra um processo desta conta, se ele ainda existir, e espera ele sair. */
-const killRecorded = async (job: PhoneJob, name: 'codex.pid' | 'ponte.pid'): Promise<void> => {
+const killRecorded = async (job: PhoneJob, name: 'agente.pid' | 'ponte.pid'): Promise<void> => {
   const file = path.join(folder(job), name)
   if (!existsSync(file)) return
   const pid = Number(readFileSync(file, 'utf8'))
   try {
     // A pasta da conta aparece nos argumentos: garante que é o processo desta sessão.
     if ((await commandLine(pid)).includes(job.id)) {
-      // Só o Codex é aberto por nós como líder de grupo.
-      if (name === 'codex.pid') killTree(pid)
+      // Só o Claude é aberto por nós como líder de grupo.
+      if (name === 'agente.pid') killTree(pid)
       else process.kill(pid, 'SIGKILL')
       for (let i = 0; i < 40 && isAlive(pid); i++) await wait(50)
       if (isAlive(pid)) throw Error('O processo da sessão anterior não encerrou. Tente de novo.')
@@ -124,9 +124,9 @@ const killRecorded = async (job: PhoneJob, name: 'codex.pid' | 'ponte.pid'): Pro
   rmSync(file, { force: true })
 }
 
-/** Se a fila morrer sozinha, o Codex dela pode continuar tocando na tela. */
+/** Se a fila morrer sozinha, o Claude dela pode continuar tocando na tela. */
 const killOrphan = async (job: PhoneJob): Promise<void> => {
-  await killRecorded(job, 'codex.pid')
+  await killRecorded(job, 'agente.pid')
   await killRecorded(job, 'ponte.pid')
 }
 
@@ -269,7 +269,7 @@ const recentThread = (job: PhoneJob, previous?: PhoneProgress): string | null =>
   return readFileSync(file, 'utf8').trim() || null
 }
 
-/** Continua a mesma conversa do Codex ou prepara a pasta para começar a conta do zero. */
+/** Continua a mesma conversa do Claude ou prepara a pasta para começar a conta do zero. */
 const prepareJob = (job: PhoneJob): string | null => {
   const file = (name: string): string => path.join(folder(job), name)
   const previous = progress(job)
@@ -292,9 +292,9 @@ const prepareJob = (job: PhoneJob): string | null => {
 const retryable = (detail: string): Error => new Error(detail, { cause: 'retry' })
 /** Sem internet ou sem iPhone, a próxima conta também falharia: espera mais e, se não voltar, para a fila. */
 const offline = (detail: string): Error => new Error(detail, { cause: 'offline' })
-const connectionFailure = /stream disconnected|connection (?:reset|closed|refused|timed out)|network error|error sending request|request timed out|overloaded|high demand|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|unexpected status 5\d\d\b/i
+const connectionFailure = /stream disconnected|API Error: (?:5\d\d\b|connection)|unable to connect|fetch failed|socket hang up|connection (?:reset|closed|refused|timed out)|network error|error sending request|request timed out|overloaded|high demand|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|unexpected status 5\d\d\b/i
 
-/** Evita abrir o Codex, e gastar tentativas da conta, com o iPhone desconectado ou bloqueado. */
+/** Evita abrir o Claude, e gastar tentativas da conta, com o iPhone desconectado ou bloqueado. */
 const checkPhone = async (): Promise<void> => {
   let output = ''
   try {
@@ -316,7 +316,22 @@ const readReport = (file: string): z.infer<typeof report> => {
     return report.parse(JSON.parse(readFileSync(file, 'utf8')))
   } catch (error) {
     console.error('Relatório inválido', error)
-    throw retryable('O Codex terminou sem um relatório válido.')
+    throw retryable('O Claude terminou sem um relatório válido.')
+  }
+}
+
+/** O ambiente do Claude, sem o que mudaria o comportamento da sessão. */
+const agentEnv = (): NodeJS.ProcessEnv => {
+  // Existe quando o painel foi aberto por um terminal do próprio Claude Code.
+  const { CLAUDECODE, ...rest } = env()
+  return {
+    ...rest,
+    // As instruções do projeto e a memória pessoal não dizem respeito à sessão.
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    ENABLE_TOOL_SEARCH: 'false',
+    MCP_TOOL_TIMEOUT: '120000',
   }
 }
 
@@ -324,62 +339,58 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
   const cwd = folder(job)
   const thread = prepareJob(job)
   const bridge = path.resolve(process.cwd(), 'scripts/iphone-session.mjs')
-  const config =
-    'mcp_servers.ugc={command=' +
-    JSON.stringify(process.execPath) +
-    ',args=' +
-    JSON.stringify([bridge, cwd, job.handle, String(job.minutes), job.platform]) +
-    ',required=true,default_tools_approval_mode="approve",tool_timeout_sec=120}'
+  // O caminho completo põe o número da conta no comando do Claude. É assim que killRecorded o reconhece.
+  const mcpConfig = path.join(cwd, 'mcp.json')
+  writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { ugc: {
+    type: 'stdio', command: process.execPath, args: [bridge, cwd, job.handle, String(job.minutes), job.platform],
+  } } }))
   writeFileSync(path.join(cwd, 'lease'), '')
   const { $schema, ...schema } = z.toJSONSchema(report.required())
-  writeFileSync(path.join(cwd, 'schema.json'), JSON.stringify(schema))
-  const [codex, ...prefix] = command('codex')
+  const [claude, ...prefix] = command('claude')
+  const readEvent = agentLogReader()
   const session = new Promise<void>((resolve, reject) => {
     const child = spawn(
-      codex,
+      claude,
       [
         ...prefix,
-        'exec',
-        ...(thread ? ['resume'] : []),
-        '--ignore-user-config',
-        '--disable',
-        'shell_tool',
-        '--disable',
-        'unified_exec',
-        '--disable',
-        'multi_agent',
-        '--skip-git-repo-check',
-        '--json',
-        '-c',
-        config,
-        '-c',
-        'sandbox_mode="read-only"',
-        '--output-schema',
-        'schema.json',
-        '-o',
-        'result.json',
-        ...(thread ? [thread] : []),
-        '-',
+        '--print',
+        '--output-format', 'stream-json',
+        '--verbose',
+        ...(thread ? ['--resume', thread] : []),
+        '--model', process.env.UGC_CLAUDE_MODEL || 'sonnet',
+        // Só as ferramentas da ponte: sem terminal, arquivos, internet nem outros servidores MCP.
+        '--tools', '',
+        '--mcp-config', mcpConfig,
+        '--strict-mcp-config',
+        '--allowedTools', 'mcp__ugc',
+        '--permission-mode', 'dontAsk',
+        // Sem as configurações, os plugins, os hooks e as skills de quem usa o computador.
+        '--setting-sources', '',
+        '--disable-slash-commands',
+        '--no-chrome',
+        '--json-schema', JSON.stringify(schema),
       ],
       // No Windows, `detached` abriria uma janela. Lá o taskkill encontra os filhos sem precisar de grupo.
-      { cwd, env: env(), detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
+      { cwd, env: agentEnv(), detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
     )
-    if (child.pid) writeFileSync(path.join(cwd, 'codex.pid'), String(child.pid))
+    if (child.pid) writeFileSync(path.join(cwd, 'agente.pid'), String(child.pid))
     const deadline = Date.now() + (job.minutes + 6) * 60000
     let failure = ''
     let expired = false
     let stderr = ''
-    let codexError = ''
+    let agentError = ''
     createInterface({ input: child.stdout }).on('line', (line) => {
       try {
         const event = JSON.parse(line)
-        if (event.type === 'thread.started') writeFileSync(path.join(cwd, 'thread'), event.thread_id)
-        const entry = codexLogEntry(event, Date.now())
-        if (!entry) return
-        if (event.type === 'error' || event.type === 'turn.failed') codexError = entry.text
-        appendLog(job.id, entry)
+        if (event.type === 'system' && event.subtype === 'init') writeFileSync(path.join(cwd, 'thread'), event.session_id)
+        if (event.type === 'result' && event.structured_output)
+          writeFileSync(path.join(cwd, 'result.json'), JSON.stringify(event.structured_output))
+        for (const entry of readEvent(event, Date.now())) {
+          if (event.type === 'result' && entry.kind === 'error') agentError = entry.text
+          appendLog(job.id, entry)
+        }
       } catch (error) {
-        console.error('Linha do Codex ignorada', line.slice(0, 300), error)
+        console.error('Linha do Claude ignorada', line.slice(0, 300), error)
       }
     })
     child.stderr.on('data', (chunk) => {
@@ -396,7 +407,7 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
         else if (existsSync(path.join(cwd, 'stop'))) failure = progress(job)?.issue?.message || 'Execução interrompida.'
         else if (progress(job)?.warning) failure = `Aviso do ${platforms[job.platform].name}. Confira o dispositivo.`
         else if (Date.now() > deadline) {
-          failure = 'Tempo máximo do Codex excedido.'
+          failure = 'Tempo máximo do Claude excedido.'
           expired = true
         }
         if (!failure) return
@@ -413,15 +424,15 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
     })
     child.on('close', (code) => {
       clearInterval(timer)
-      rmSync(path.join(cwd, 'codex.pid'), { force: true })
+      rmSync(path.join(cwd, 'agente.pid'), { force: true })
       if (expired) {
         rmSync(path.join(cwd, 'stop'), { force: true })
         reject(retryable(failure))
-      } else if (failure || code !== 0) {
-        if (!failure) console.error('Falha no Codex CLI', stderr.slice(-500))
-        const disconnected = !failure && connectionFailure.test(codexError || stderr)
-        const detail = failure || (codexError ? `O Codex parou: ${codexError}` :
-          disconnected ? 'A conexão com o Codex caiu.' : 'O Codex não concluiu. Confira o login e o limite de uso.')
+      } else if (failure || agentError || code !== 0) {
+        if (!failure) console.error('Falha no Claude Code', stderr.slice(-500))
+        const disconnected = !failure && connectionFailure.test(agentError || stderr)
+        const detail = failure || (agentError ? `O Claude parou: ${agentError}` :
+          disconnected ? 'A conexão com o Claude caiu.' : 'O Claude não concluiu. Confira o login e o limite de uso.')
         reject(disconnected ? offline(detail) : Error(detail))
       } else resolve()
     })
@@ -485,7 +496,7 @@ const currentAccount = (job: PhoneJob): WarmupOverview | undefined =>
       && w.account.handle === job.handle && !phoneAccount(w).reason,
   )
 
-/** Mesmo se o Codex cair depois de escrever o relatório, preserve qualquer aviso do app. */
+/** Mesmo se o Claude cair depois de escrever o relatório, preserve qualquer aviso do app. */
 const failedProgress = (job: PhoneJob): PhoneProgress | undefined => {
   const p = withElapsed(job)
   const file = path.join(folder(job), 'result.json')
@@ -550,7 +561,7 @@ const runJob = async (batch: PhoneBatch, job: PhoneJob): Promise<'continue' | 's
       job.failures ??= []
       job.failures.push(failure)
       const cause = error instanceof Error ? error.cause : undefined
-      // Aviso do app, perfil errado, limite do Codex e falhas desconhecidas param a fila inteira.
+      // Aviso do app, perfil errado, limite do Claude e falhas desconhecidas param a fila inteira.
       if (existsSync(path.join(folder(job), 'stop')) || p?.warning || p?.issue?.kind === 'profile_mismatch' ||
           (cause !== 'retry' && cause !== 'offline'))
         return 'stop'

@@ -9,10 +9,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "configurar": "node scripts/configurar.mjs",
-    "dev": "node scripts/ensure-yt-dlp.mjs && vite",
+    "configurar": "node --disable-warning=ExperimentalWarning scripts/configurar.mjs",
+    "dev": "node --disable-warning=ExperimentalWarning scripts/ensure-yt-dlp.mjs && vite",
     "build": "vite build && vite build --ssr src/server/app.ts --outDir dist/server",
-    "start": "node scripts/ensure-yt-dlp.mjs && pnpm build && vite preview",
+    "start": "node --disable-warning=ExperimentalWarning scripts/ensure-yt-dlp.mjs && pnpm build && vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

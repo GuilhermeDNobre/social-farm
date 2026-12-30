@@ -1,4 +1,4 @@
-// Ponte MCP privada de uma única execução. O Codex não recebe um terminal.
+// Ponte MCP privada de uma única execução. O Claude não recebe um terminal.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -15,7 +15,7 @@ if (!Object.hasOwn(platforms, platform)) throw Error('Rede desconhecida.')
 const { bundle, name: app } = platforms[platform]
 const instagram = platform === 'instagram'
 process.chdir(directory)
-// A fila usa este número para encerrar a ponte se o Codex cair.
+// A fila usa este número para encerrar a ponte se o Claude cair.
 writeFileSync('ponte.pid', String(process.pid))
 const progress = { started: 0, platform, handle, likes: [], comments: [], searches: [], videos: [], events: [], warning: '' }
 // Ao retomar, a fila deixa aqui o que já foi feito.
@@ -35,7 +35,7 @@ const check = () => {
   if (existsSync('stop') || progress.warning) throw Error(progress.warning || 'Execução interrompida.')
 }
 const fail = (issue) => {
-  // A fila registra a tentativa com esse motivo. Cada chamada já fica no log do Codex.
+  // A fila registra a tentativa com esse motivo. Cada chamada já fica no log do Claude.
   progress.issue = { ...issue, at: Date.now() }
   save()
   throw Error(issue.message)

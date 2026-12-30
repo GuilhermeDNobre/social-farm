@@ -45,7 +45,7 @@ describe('sessão no iPhone', () => {
 
   it('marca todas as contas livres de uma vez', async () => {
     const user = await open()
-    expect(await screen.findByText('Codex CLI conectado')).toBeVisible()
+    expect(await screen.findByText('Claude Code conectado')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Selecione as contas' })).toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('button', { name: 'Selecionar todas' }))
     expect(screen.getByRole('group', { name: 'Contas (2)' })).toBeVisible()
@@ -150,10 +150,10 @@ describe('sessão no iPhone', () => {
     expect(account('ana')).toBeChecked()
   })
 
-  it('fica travada sem o Codex conectado, inclusive para a tecla Enter', async () => {
-    check.mockImplementation(() => refusal('Entre no Codex CLI pelo terminal.'))
+  it('fica travada sem o Claude conectado, inclusive para a tecla Enter', async () => {
+    check.mockImplementation(() => refusal('Entre no Claude Code pelo terminal.'))
     const user = await open()
-    expect(await screen.findByText('Entre no Codex CLI pelo terminal.')).toBeVisible()
+    expect(await screen.findByText('Entre no Claude Code pelo terminal.')).toBeVisible()
     expect(screen.getByText('Conexão indisponível')).toBeVisible()
     await user.click(account('ana'))
     expect(screen.getByRole('button', { name: 'Iniciar 1 sessão' })).toHaveAttribute('aria-disabled', 'true')

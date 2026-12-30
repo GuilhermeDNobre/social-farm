@@ -1,6 +1,6 @@
 # Sessões no iPhone
 
-Prepare o Codex e o iPhone com `pnpm configurar`. Se o aparelho não responder, confira com `iph doctor`, sempre com a fila parada. O painel usa o iPhone padrão do `iph`. Deixe-o desbloqueado, com as contas já conectadas nos respectivos apps e livre para uso exclusivo da fila.
+Prepare o Claude e o iPhone com `pnpm configurar`. Se o aparelho não responder, confira com `iph doctor`, sempre com a fila parada. O painel usa o iPhone padrão do `iph`. Deixe-o desbloqueado, com as contas já conectadas nos respectivos apps e livre para uso exclusivo da fila.
 
 Em **Aquecimento → Iniciar sessão**, selecione as contas e ajuste o prompt. Em **Minutos por conta**, arraste os dois controles da barra ou digite os valores nas pontas. O intervalo precisa ter pelo menos 1 minuto de diferença. O painel sorteia uma duração por conta, incluindo os extremos. A escala aumenta ao chegar ao fim da barra. Para navegar por exatamente 3 minutos em cada conta, marque **Tempo fixo** e escolha `3`.
 
@@ -12,23 +12,23 @@ No Instagram, o agente abre o perfil, confere o nome de usuário e só então in
 
 Se aparecer **Apresentamos a Meta AI**, o painel tenta fechar a apresentação com um gesto para baixo, sem tocar em **Continuar** nem aceitar os termos. Se a apresentação continuar aberta, a sessão pode ser retomada depois de fechá-la. Um alerta de segurança do Instagram continua bloqueando a conta.
 
-A execução usa a autenticação local do Codex CLI. O Codex recebe o perfil, o prompt, as leituras e as capturas do app da sessão para analisar a tela. A ponte em `scripts/iphone-session.mjs` chama o `iph`. A configuração pessoal do Codex não é carregada. O painel não solicita nem salva tokens. A fila roda em um processo separado (`scripts/iphone-worker.mjs`) e continua se você fechar a aba, o painel ou o terminal. Enquanto ela roda, o computador não dorme sozinho.
+A execução usa a autenticação local do Claude Code e o modelo Sonnet. Para trocar, defina `UGC_CLAUDE_MODEL` antes de abrir o painel, por exemplo `opus`. O agente só recebe as ferramentas da ponte: não tem terminal, arquivos, internet nem outros servidores MCP. O Claude recebe o perfil, o prompt, as leituras e as capturas do app da sessão para analisar a tela. A ponte em `scripts/iphone-session.mjs` chama o `iph`. A configuração pessoal do Claude não é carregada. O painel não solicita nem salva tokens. A fila roda em um processo separado (`scripts/iphone-worker.mjs`) e continua se você fechar a aba, o painel ou o terminal. Enquanto ela roda, o computador não dorme sozinho.
 
 O agente pode solicitar até cinco curtidas por conta, uma por autor. Para comentários, revise autor, legenda e texto no painel. Sem aprovação em 45 segundos, a sugestão expira. Enquanto uma conta roda, a tela mostra o iPhone ao vivo, a etapa, o que o agente está fazendo e quantos vídeos já viu. A imagem vem de uma ou duas capturas por segundo do `iph`, só com a aba à vista, e não fica salva. **Parar fila** interrompe a execução e cancela novas tentativas sem desfazer ações já enviadas. O painel só soma sessões concluídas com perfil e tempo verificados. Os números de vídeos e curtidas vêm do relatório do agente. O histórico fica no SQLite e os arquivos de trabalho em `data/iphone/`.
 
 ## Quando uma conta falha
 
-Quando aparece uma tela diferente, o Codex compara a imagem com os controles disponíveis e escolhe outro caminho para chegar ao perfil, aos vídeos ou à conferência final. Em janelas opcionais, pode usar **Pular** ou **Agora não**. A ponte confere se a tela mudou e bloqueia a repetição do mesmo toque sem efeito. O agente deve deixar de lado uma ação opcional que falhou e seguir a sessão.
+Quando aparece uma tela diferente, o Claude compara a imagem com os controles disponíveis e escolhe outro caminho para chegar ao perfil, aos vídeos ou à conferência final. Em janelas opcionais, pode usar **Pular** ou **Agora não**. A ponte confere se a tela mudou e bloqueia a repetição do mesmo toque sem efeito. O agente deve deixar de lado uma ação opcional que falhou e seguir a sessão.
 
-Se o Codex não encontrar uma saída segura ou tentar três caminhos diferentes sem avançar, ele registra o obstáculo e o que tentou. A fila fornece esse histórico na próxima tentativa. Login, captcha, restrições e divergência de conta interrompem o fluxo.
+Se o Claude não encontrar uma saída segura ou tentar três caminhos diferentes sem avançar, ele registra o obstáculo e o que tentou. A fila fornece esse histórico na próxima tentativa. Login, captcha, restrições e divergência de conta interrompem o fluxo.
 
 Quando uma sessão termina incompleta por qualquer motivo que não seja uma restrição, a fila tenta de novo após 3 segundos e, se necessário, após mais 8 segundos. O painel mostra o motivo, o horário da próxima tentativa e as falhas anteriores em **Atividade**. A espera não conta como navegação. Se a sessão já começou, a fila só tenta de novo com a conversa salva e volta a conferir o perfil antes de religar o relógio. Se as três tentativas falharem, a conta fica pendente e a fila segue para a próxima.
 
-Antes de cada tentativa, a fila confere se o iPhone responde. Sem o iPhone ou sem conexão com o Codex, ela espera 3 segundos, 30 segundos e 2 minutos. Se não voltar, a fila para, porque as outras contas também falhariam.
+Antes de cada tentativa, a fila confere se o iPhone responde. Sem o iPhone ou sem conexão com o Claude, ela espera 3 segundos, 30 segundos e 2 minutos. Se não voltar, a fila para, porque as outras contas também falhariam.
 
-Um perfil divergente, um aviso de segurança, o limite de uso do Codex ou um erro desconhecido param a fila inteira. Comunicados do app que não impedem o uso, como o de que um Reel foi compartilhado no Facebook, não contam como aviso. A opção **Retomar** ignora as contas já concluídas.
+Um perfil divergente, um aviso de segurança, o limite de uso do Claude ou um erro desconhecido param a fila inteira. Comunicados do app que não impedem o uso, como o de que um Reel foi compartilhado no Facebook, não contam como aviso. A opção **Retomar** ignora as contas já concluídas.
 
-**Log do Codex** mostra o que o agente disse e cada ferramenta que chamou. Se a fila parar antes do fim, **Retomar** continua a mesma conversa do Codex, com o relógio de onde parou, e segue para as contas que faltam. Depois de 2 horas, a conta interrompida recomeça do zero. Contas com aviso do app não são retomadas. As conversas ficam no histórico do Codex deste computador. Se a fila nem começar, veja `fila.log` na pasta da primeira conta, em `data/iphone/`.
+**Log do Claude** mostra o que o agente disse e cada ferramenta que chamou. Se a fila parar antes do fim, **Retomar** continua a mesma conversa do Claude, com o relógio de onde parou, e segue para as contas que faltam. Depois de 2 horas, a conta interrompida recomeça do zero. Contas com aviso do app não são retomadas. As conversas ficam no histórico do Claude deste computador. Se a fila nem começar, veja `fila.log` na pasta da primeira conta, em `data/iphone/`.
 
 ## Registrar por um agente ou script
 
